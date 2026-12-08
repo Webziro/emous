@@ -36,6 +36,16 @@
         "android.permission.RECORD_AUDIO"
       ]
     },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 24
+          }
+        }
+      ]
+    ],
     "extra": {
       "eas": {
         "projectId": "63c4c0a9-f393-41d3-8537-0b74b71c0c2d"
