@@ -15,6 +15,7 @@ import {
   Platform,
   Animated,
   Easing,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -67,6 +68,7 @@ export default function App() {
   const [selectedTag, setSelectedTag] = useState<string>('All');
   const [posts, setPosts] = useState<PostDTO[]>([]);
   const [loadingFeed, setLoadingFeed] = useState(true);
+  const [feedError, setFeedError] = useState<string | null>(null);
   const [coords, setCoords] = useState<{ lat: number; lng: number }>({
     lat: 40.7128,
     lng: -74.006,
@@ -77,6 +79,7 @@ export default function App() {
   const [draftText, setDraftText] = useState('');
   const [draftTag, setDraftTag] = useState<string>(POPULAR_TAGS[0]);
   const [draftBg, setDraftBg] = useState<CardBackground>(CURATED_GRADIENTS[0]);
+  const [isPublishing, setIsPublishing] = useState(false);
 
   // Screen 2 & 4: Inbox + 9:16 Story Share Generator
   const [inboxMessages, setInboxMessages] = useState<InboxMessageDTO[]>([]);
@@ -126,6 +129,7 @@ export default function App() {
   // Load Feed (with AsyncStorage offline & reaction persistence)
   const loadFeed = useCallback(async () => {
     setLoadingFeed(true);
+    setFeedError(null);
     try {
       const list = await fetchMobilePosts({
         mode: feedMode,
@@ -156,6 +160,8 @@ export default function App() {
       const cached = await AsyncStorage.getItem(POSTS_CACHE_KEY);
       if (cached) {
         setPosts(JSON.parse(cached));
+      } else {
+        setFeedError('Could not reach server. Tap Retry to reload confessions.');
       }
     } finally {
       setLoadingFeed(false);
@@ -218,7 +224,12 @@ export default function App() {
 
   // Publish Visual Card Post
   const handlePublishPost = async () => {
-    if (!draftText.trim()) return;
+    if (isPublishing) return;
+    if (!draftText.trim()) {
+      Alert.alert('Empty Card', 'Type a confession before dropping your card.');
+      return;
+    }
+    setIsPublishing(true);
     try {
       const created = await createMobilePost({
         content: draftText.trim(),
@@ -229,10 +240,17 @@ export default function App() {
         lng: coords.lng,
       });
       setPosts((prev) => [created, ...prev]);
+      setFeedError(null);
       setDraftText('');
       setComposerVisible(false);
-    } catch {
-      Alert.alert('Error', 'Could not publish confession card.');
+      setActiveTab('feed');
+    } catch (err: any) {
+      Alert.alert(
+        'Could Not Drop Card',
+        err?.message || 'Server is waking up or unreachable. Please try again.'
+      );
+    } finally {
+      setIsPublishing(false);
     }
   };
 
@@ -412,6 +430,22 @@ export default function App() {
           {loadingFeed ? (
             <View style={styles.centerBox}>
               <ActivityIndicator size="large" color={COLORS.accentLime} />
+              <Text style={styles.loadingText}>Loading confessions...</Text>
+            </View>
+          ) : posts.length === 0 ? (
+            <View style={styles.centerBox}>
+              <Text style={styles.emptyTitle}>
+                {feedError ? 'Connection Issue' : 'No Confessions Yet'}
+              </Text>
+              <Text style={styles.emptySubtitle}>
+                {feedError || 'Be the first to drop an anonymous card!'}
+              </Text>
+              <TouchableOpacity
+                onPress={loadFeed}
+                style={styles.retryBtn}
+              >
+                <Text style={styles.retryBtnText}>🔄 RETRY</Text>
+              </TouchableOpacity>
             </View>
           ) : (
             <ScrollView contentContainerStyle={styles.feedList}>
@@ -676,14 +710,6 @@ export default function App() {
               })}
             </ScrollView>
           )}
-
-          {/* Floating Neon Pink '+' Post Composer CTA */}
-          <TouchableOpacity
-            onPress={() => setComposerVisible(true)}
-            style={styles.fabButton}
-          >
-            <Text style={styles.fabButtonText}>+ DROP CARD</Text>
-          </TouchableOpacity>
         </View>
       )}
 
@@ -814,82 +840,123 @@ export default function App() {
       )}
 
       {/* ===================================================================
+          BOTTOM ACTION BAR: INBOX (DOWN-LEFT) + DROP CARD (DOWN-RIGHT)
+         =================================================================== */}
+      <View style={styles.bottomActionBar} pointerEvents="box-none">
+        <TouchableOpacity
+          onPress={() => setActiveTab(activeTab === 'inbox' ? 'feed' : 'inbox')}
+          style={[
+            styles.inboxFabButton,
+            activeTab === 'inbox' && { backgroundColor: '#FFFFFF' },
+          ]}
+        >
+          <Text style={styles.inboxFabText}>
+            {activeTab === 'inbox'
+              ? '🔥 FEED'
+              : `🤫 INBOX${unreadCount > 0 ? ` (${unreadCount})` : ''}`}
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => setComposerVisible(true)}
+          style={styles.fabButton}
+        >
+          <Text style={styles.fabButtonText}>+ DROP CARD</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* ===================================================================
           MODAL: VISUAL POST COMPOSER WITH 🎲 CARD SHUFFLER
          =================================================================== */}
       <Modal visible={composerVisible} animationType="slide" transparent>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalSheet}>
-            <View style={styles.modalTopRow}>
-              <Text style={styles.modalHeaderTitle}>NEW CONFESSION CARD</Text>
-              <TouchableOpacity onPress={() => setComposerVisible(false)}>
-                <Text style={styles.closeBtnText}>✕</Text>
-              </TouchableOpacity>
-            </View>
-
-            <LinearGradient
-              colors={
-                (draftBg.colors || ['#FF1E8E', '#7928CA']) as [
-                  string,
-                  string,
-                  ...string[]
-                ]
-              }
-              style={styles.composerPreviewCard}
-            >
-              <View style={styles.cardTopRow}>
-                <Text style={styles.authorBadgeText}>🎭 @{currentHandle}</Text>
-                <TouchableOpacity
-                  onPress={handleDiceShuffle}
-                  style={styles.diceShufflerBtn}
-                >
-                  <Text style={styles.diceShufflerText}>
-                    🎲 Shuffle ({draftBg.name})
-                  </Text>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.modalBackdrop}
+        >
+          <ScrollView
+            contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.modalSheet}>
+              <View style={styles.modalTopRow}>
+                <Text style={styles.modalHeaderTitle}>NEW CONFESSION CARD</Text>
+                <TouchableOpacity onPress={() => setComposerVisible(false)}>
+                  <Text style={styles.closeBtnText}>✕</Text>
                 </TouchableOpacity>
               </View>
 
-              <TextInput
-                value={draftText}
-                onChangeText={(t) => setDraftText(t.slice(0, 300))}
-                placeholder="Type your 300-char confession..."
-                placeholderTextColor="rgba(255,255,255,0.65)"
-                multiline
-                style={[
-                  styles.composerInput,
-                  { color: draftBg.textColor || '#FFFFFF' },
-                ]}
-              />
+              <LinearGradient
+                colors={
+                  (draftBg.colors || ['#FF1E8E', '#7928CA']) as [
+                    string,
+                    string,
+                    ...string[]
+                  ]
+                }
+                style={styles.composerPreviewCard}
+              >
+                <View style={styles.cardTopRow}>
+                  <Text style={styles.authorBadgeText}>🎭 @{currentHandle}</Text>
+                  <TouchableOpacity
+                    onPress={handleDiceShuffle}
+                    style={styles.diceShufflerBtn}
+                  >
+                    <Text style={styles.diceShufflerText}>
+                      🎲 Shuffle ({draftBg.name})
+                    </Text>
+                  </TouchableOpacity>
+                </View>
 
-              <Text style={styles.charCountText}>{draftText.length}/300</Text>
-            </LinearGradient>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ marginVertical: 12 }}
-            >
-              {POPULAR_TAGS.map((tag) => (
-                <TouchableOpacity
-                  key={tag}
-                  onPress={() => setDraftTag(tag)}
+                <TextInput
+                  value={draftText}
+                  onChangeText={(t) => setDraftText(t.slice(0, 300))}
+                  placeholder="Type your 300-char confession..."
+                  placeholderTextColor="rgba(255,255,255,0.65)"
+                  multiline
                   style={[
-                    styles.tagFilterPill,
-                    draftTag === tag && { backgroundColor: COLORS.accentPink },
+                    styles.composerInput,
+                    { color: draftBg.textColor || '#FFFFFF' },
                   ]}
-                >
-                  <Text style={styles.tagFilterText}>{tag}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+                />
 
-            <TouchableOpacity
-              onPress={handlePublishPost}
-              style={styles.publishCtaBtn}
-            >
-              <Text style={styles.publishCtaText}>DROP VISUAL CARD 🚀</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+                <Text style={styles.charCountText}>{draftText.length}/300</Text>
+              </LinearGradient>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                style={{ marginVertical: 12 }}
+              >
+                {POPULAR_TAGS.map((tag) => (
+                  <TouchableOpacity
+                    key={tag}
+                    onPress={() => setDraftTag(tag)}
+                    style={[
+                      styles.tagFilterPill,
+                      draftTag === tag && { backgroundColor: COLORS.accentPink },
+                    ]}
+                  >
+                    <Text style={styles.tagFilterText}>{tag}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <TouchableOpacity
+                onPress={handlePublishPost}
+                disabled={isPublishing}
+                style={[
+                  styles.publishCtaBtn,
+                  isPublishing && { opacity: 0.7 },
+                ]}
+              >
+                <Text style={styles.publishCtaText}>
+                  {isPublishing ? 'DROPPING CARD...' : 'DROP VISUAL CARD 🚀'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ===================================================================
@@ -1204,10 +1271,31 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 12,
   },
-  fabButton: {
+  bottomActionBar: {
     position: 'absolute',
-    bottom: 22,
-    right: 18,
+    bottom: 20,
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  inboxFabButton: {
+    backgroundColor: COLORS.accentLime,
+    paddingHorizontal: 18,
+    paddingVertical: 14,
+    borderRadius: 999,
+    borderWidth: 3,
+    borderColor: '#000',
+    elevation: 6,
+  },
+  inboxFabText: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 14,
+  },
+  fabButton: {
     backgroundColor: COLORS.accentPink,
     paddingHorizontal: 20,
     paddingVertical: 14,
@@ -1220,6 +1308,40 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontWeight: '900',
     fontSize: 14,
+  },
+  loadingText: {
+    color: COLORS.accentLime,
+    fontWeight: '800',
+    fontSize: 13,
+    marginTop: 12,
+  },
+  emptyTitle: {
+    color: '#FFF',
+    fontWeight: '900',
+    fontSize: 18,
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  emptySubtitle: {
+    color: '#A1A1AA',
+    fontWeight: '600',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 16,
+    paddingHorizontal: 24,
+  },
+  retryBtn: {
+    backgroundColor: COLORS.accentLime,
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 999,
+    borderWidth: 3,
+    borderColor: '#000',
+  },
+  retryBtnText: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 13,
   },
   inboxContainer: {
     padding: 16,

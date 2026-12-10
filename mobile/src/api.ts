@@ -27,6 +27,20 @@ export const WEB_BASE_URL =
 let memoryDeviceId = '';
 let memoryHandle = '';
 
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 15000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function getMobileDeviceId(): string {
   if (!memoryDeviceId) {
     memoryDeviceId = `ios-android-${Date.now().toString(36)}-${Math.random()
@@ -44,24 +58,28 @@ export async function initMobileIdentity(
   memoryDeviceId = deviceId;
 
   try {
-    const res = await fetch(`${API_BASE_URL}/identity/init`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-device-id': deviceId,
+    const res = await fetchWithTimeout(
+      `${API_BASE_URL}/identity/init`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-device-id': deviceId,
+        },
+        body: JSON.stringify({
+          deviceId,
+          preferredHandle: savedHandle,
+        }),
       },
-      body: JSON.stringify({
-        deviceId,
-        preferredHandle: savedHandle,
-      }),
-    });
+      15000
+    );
     if (res.ok) {
       const data: UserIdentityDTO = await res.json();
       memoryHandle = data.handle;
       return data;
     }
   } catch {
-    // Offline fallback
+    // Offline / timeout fallback
   }
 
   const handle = savedHandle || memoryHandle || generateRandomHandle(false);
@@ -91,12 +109,16 @@ export async function fetchMobilePosts(params: {
     query.set('radiusMiles', '5');
   }
 
-  const res = await fetch(`${API_BASE_URL}/posts?${query.toString()}`, {
-    headers: { 'x-device-id': deviceId },
-  });
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/posts?${query.toString()}`,
+    {
+      headers: { 'x-device-id': deviceId },
+    },
+    18000
+  );
   if (!res.ok) throw new Error('Failed to fetch feed');
   const data = await res.json();
-  return data.posts;
+  return Array.isArray(data.posts) ? data.posts : [];
 }
 
 export async function createMobilePost(payload: {
@@ -108,16 +130,22 @@ export async function createMobilePost(payload: {
   lng?: number;
 }): Promise<PostDTO> {
   const deviceId = getMobileDeviceId();
-  const res = await fetch(`${API_BASE_URL}/posts`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-device-id': deviceId,
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/posts`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({ ...payload, deviceId }),
     },
-    body: JSON.stringify({ ...payload, deviceId }),
-  });
-  if (!res.ok) throw new Error('Failed to create post');
-  const data = await res.json();
+    18000
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error || 'Could not publish confession card.');
+  }
   return data.post;
 }
 
@@ -187,11 +215,12 @@ export async function fetchMobileInbox(handle: string): Promise<{
   unreadCount: number;
 }> {
   const deviceId = getMobileDeviceId();
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `${API_BASE_URL}/inbox?handle=${encodeURIComponent(handle)}`,
     {
       headers: { 'x-device-id': deviceId },
-    }
+    },
+    15000
   );
   if (!res.ok) throw new Error('Failed to fetch inbox');
   return res.json();
