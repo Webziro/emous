@@ -10,7 +10,6 @@ import {
   Modal,
   ImageBackground,
   Share,
-  Alert,
   ActivityIndicator,
   Platform,
   Animated,
@@ -94,6 +93,29 @@ export default function App() {
   // Continuous Tag Ticker Animation & Expanded Action Pill state for Mobile
   const marqueeAnim = useRef(new Animated.Value(0)).current;
   const [activeActionKey, setActiveActionKey] = useState<string | null>(null);
+
+  // Non-blocking neo-brutalist floating popup toast
+  const [banner, setBanner] = useState<{
+    title: string;
+    message: string;
+    tone: 'lime' | 'pink' | 'yellow';
+  } | null>(null);
+  const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showBanner = useCallback(
+    (
+      title: string,
+      message: string,
+      tone: 'lime' | 'pink' | 'yellow' = 'lime'
+    ) => {
+      if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
+      setBanner({ title, message, tone });
+      bannerTimerRef.current = setTimeout(() => {
+        setBanner(null);
+      }, 3600);
+    },
+    []
+  );
 
   useEffect(() => {
     const loop = Animated.loop(
@@ -226,7 +248,7 @@ export default function App() {
   const handlePublishPost = async () => {
     if (isPublishing) return;
     if (!draftText.trim()) {
-      Alert.alert('Empty Card', 'Type a confession before dropping your card.');
+      showBanner('Empty Card', 'Type a confession before dropping your card.', 'yellow');
       return;
     }
     setIsPublishing(true);
@@ -244,10 +266,12 @@ export default function App() {
       setDraftText('');
       setComposerVisible(false);
       setActiveTab('feed');
+      showBanner('Card Dropped 🚀', 'Your anonymous confession is live on the feed.', 'lime');
     } catch (err: any) {
-      Alert.alert(
+      showBanner(
         'Could Not Drop Card',
-        err?.message || 'Server is waking up or unreachable. Please try again.'
+        err?.message || 'Server is waking up or unreachable. Please try again.',
+        'pink'
       );
     } finally {
       setIsPublishing(false);
@@ -260,9 +284,10 @@ export default function App() {
       const res = await flagMobilePost(postId);
       if (res.isHidden) {
         setPosts((prev) => prev.filter((p) => p._id !== postId));
-        Alert.alert(
+        showBanner(
           'Auto-Hidden 🛡️',
-          'This post reached 3 community flags and has been removed from view.'
+          'This post reached 3 community flags and has been removed.',
+          'yellow'
         );
       } else {
         setPosts((prev) =>
@@ -270,13 +295,14 @@ export default function App() {
             p._id === postId ? { ...p, flagsCount: res.flagsCount } : p
           )
         );
-        Alert.alert(
+        showBanner(
           'Reported 🚩',
-          `Flag recorded (${res.flagsCount}/3 flags to auto-hide).`
+          `Flag recorded (${res.flagsCount}/3 flags to auto-hide).`,
+          'yellow'
         );
       }
     } catch {
-      Alert.alert('Error', 'Failed to report post.');
+      showBanner('Error', 'Failed to report post.', 'pink');
     }
   };
 
@@ -324,7 +350,7 @@ export default function App() {
         message: `Q: "${activeStoryItem.question}"\nA: "${finalReply}"\nAsk me anonymously: https://${BRAND.domain}/ask/${currentHandle}`,
       });
     } catch {
-      Alert.alert('Saved!', 'Reply saved to your 9:16 Story Card.');
+      showBanner('Saved!', 'Reply saved to your 9:16 Story Card.', 'lime');
     }
   };
 
@@ -349,7 +375,10 @@ export default function App() {
 
         <View style={styles.navTabs}>
           <TouchableOpacity
-            onPress={() => setActiveTab('feed')}
+            onPress={() => {
+              setActiveTab('feed');
+              loadFeed();
+            }}
             style={[
               styles.navTabBtn,
               activeTab === 'feed' && styles.navTabActivePink,
@@ -362,23 +391,6 @@ export default function App() {
               ]}
             >
               🔥 Feed
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            onPress={() => setActiveTab('inbox')}
-            style={[
-              styles.navTabBtn,
-              activeTab === 'inbox' && styles.navTabActiveLime,
-            ]}
-          >
-            <Text
-              style={[
-                styles.navTabText,
-                activeTab === 'inbox' && { color: COLORS.textDark },
-              ]}
-            >
-              🤫 Inbox {unreadCount > 0 ? `(${unreadCount})` : ''}
             </Text>
           </TouchableOpacity>
         </View>
@@ -430,7 +442,9 @@ export default function App() {
           {loadingFeed ? (
             <View style={styles.centerBox}>
               <ActivityIndicator size="large" color={COLORS.accentLime} />
-              <Text style={styles.loadingText}>Loading confessions...</Text>
+              <Text style={styles.loadingText}>
+                Loading confessions...{'\n'}(Server wake-up can take ~25–50s on first open)
+              </Text>
             </View>
           ) : posts.length === 0 ? (
             <View style={styles.centerBox}>
@@ -1060,6 +1074,54 @@ export default function App() {
           </View>
         </View>
       </Modal>
+      {/* ===================================================================
+          NON-BLOCKING NEO-BRUTALIST FLOATING POPUP TOAST
+         =================================================================== */}
+      {banner && (
+        <View style={styles.floatingToastWrapper} pointerEvents="box-none">
+          <View
+            style={[
+              styles.floatingToastCard,
+              banner.tone === 'pink' && { backgroundColor: COLORS.accentPink },
+              banner.tone === 'yellow' && { backgroundColor: COLORS.accentYellow },
+              banner.tone === 'lime' && { backgroundColor: COLORS.accentLime },
+            ]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text
+                style={[
+                  styles.floatingToastTitle,
+                  banner.tone === 'pink' && { color: '#FFFFFF' },
+                ]}
+              >
+                {banner.title}
+              </Text>
+              <Text
+                style={[
+                  styles.floatingToastMsg,
+                  banner.tone === 'pink' && { color: '#FFF5FA' },
+                ]}
+              >
+                {banner.message}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setBanner(null)}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={styles.floatingToastClose}
+            >
+              <Text
+                style={[
+                  styles.floatingToastCloseText,
+                  banner.tone === 'pink' && { color: '#FFFFFF' },
+                ]}
+              >
+                ✕
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -1314,6 +1376,47 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     fontSize: 13,
     marginTop: 12,
+    textAlign: 'center',
+    paddingHorizontal: 24,
+  },
+  floatingToastWrapper: {
+    position: 'absolute',
+    top: 66,
+    left: 14,
+    right: 14,
+    zIndex: 999,
+  },
+  floatingToastCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.accentLime,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderWidth: 3,
+    borderColor: '#000',
+    elevation: 10,
+  },
+  floatingToastTitle: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 13,
+    marginBottom: 2,
+  },
+  floatingToastMsg: {
+    color: '#181820',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  floatingToastClose: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  floatingToastCloseText: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 15,
   },
   emptyTitle: {
     color: '#FFF',

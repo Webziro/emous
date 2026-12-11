@@ -30,7 +30,7 @@ let memoryHandle = '';
 async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
-  timeoutMs = 15000
+  timeoutMs = 65000
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -71,7 +71,7 @@ export async function initMobileIdentity(
           preferredHandle: savedHandle,
         }),
       },
-      15000
+      65000
     );
     if (res.ok) {
       const data: UserIdentityDTO = await res.json();
@@ -114,7 +114,7 @@ export async function fetchMobilePosts(params: {
     {
       headers: { 'x-device-id': deviceId },
     },
-    18000
+    65000
   );
   if (!res.ok) throw new Error('Failed to fetch feed');
   const data = await res.json();
@@ -140,7 +140,7 @@ export async function createMobilePost(payload: {
       },
       body: JSON.stringify({ ...payload, deviceId }),
     },
-    18000
+    65000
   );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -220,7 +220,7 @@ export async function fetchMobileInbox(handle: string): Promise<{
     {
       headers: { 'x-device-id': deviceId },
     },
-    15000
+    65000
   );
   if (!res.ok) throw new Error('Failed to fetch inbox');
   return res.json();
