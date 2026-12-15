@@ -30,7 +30,7 @@ let memoryHandle = '';
 async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
-  timeoutMs = 22000
+  timeoutMs = 70000
 ): Promise<Response> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,7 +80,7 @@ export async function initMobileIdentity(
           preferredHandle: savedHandle,
         }),
       },
-      25000
+      70000
     );
     if (res.ok) {
       const data: UserIdentityDTO = await res.json();
