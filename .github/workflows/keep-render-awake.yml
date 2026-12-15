@@ -1,0 +1,16 @@
+name: Keep Render Backend Awake
+
+on:
+  schedule:
+    # Ping Render health endpoint every 10 minutes to prevent free-tier spin-down
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping emous Render API health endpoint
+        run: |
+          curl -fsS --max-time 65 "https://emous.onrender.com/api/v1/health"
+          echo ""
