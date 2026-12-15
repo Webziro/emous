@@ -30,14 +30,23 @@ let memoryHandle = '';
 async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
-  timeoutMs = 65000
+  timeoutMs = 22000
 ): Promise<Response> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('Request timed out. Please try again.'));
+    }, timeoutMs);
+  });
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await Promise.race([
+      fetch(url, { ...options, signal: controller.signal }),
+      timeoutPromise,
+    ]);
   } finally {
-    clearTimeout(timer);
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -71,7 +80,7 @@ export async function initMobileIdentity(
           preferredHandle: savedHandle,
         }),
       },
-      65000
+      25000
     );
     if (res.ok) {
       const data: UserIdentityDTO = await res.json();

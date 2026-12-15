@@ -148,10 +148,28 @@ export default function App() {
     })();
   }, []);
 
-  // Load Feed (with AsyncStorage offline & reaction persistence)
+  // Load Feed (with instant AsyncStorage cache + live refresh)
   const loadFeed = useCallback(async () => {
-    setLoadingFeed(true);
     setFeedError(null);
+    let hasCached = false;
+    try {
+      const cached = await AsyncStorage.getItem(POSTS_CACHE_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          hasCached = true;
+          setPosts((prev) => (prev.length === 0 ? parsed : prev));
+          setLoadingFeed(false);
+        }
+      }
+    } catch {
+      // Ignore cache read error
+    }
+
+    if (!hasCached) {
+      setLoadingFeed(true);
+    }
+
     try {
       const list = await fetchMobilePosts({
         mode: feedMode,
@@ -179,10 +197,7 @@ export default function App() {
         );
       }
     } catch {
-      const cached = await AsyncStorage.getItem(POSTS_CACHE_KEY);
-      if (cached) {
-        setPosts(JSON.parse(cached));
-      } else {
+      if (!hasCached) {
         setFeedError('Could not reach server. Tap Retry to reload confessions.');
       }
     } finally {
@@ -442,9 +457,7 @@ export default function App() {
           {loadingFeed ? (
             <View style={styles.centerBox}>
               <ActivityIndicator size="large" color={COLORS.accentLime} />
-              <Text style={styles.loadingText}>
-                Loading confessions...{'\n'}(Server wake-up can take ~25–50s on first open)
-              </Text>
+              <Text style={styles.loadingText}>Loading confessions...</Text>
             </View>
           ) : posts.length === 0 ? (
             <View style={styles.centerBox}>
