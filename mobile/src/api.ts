@@ -2,6 +2,7 @@ import {
   ALL_BACKGROUNDS,
   CardBackground,
   CURATED_GRADIENTS,
+  CURATED_UNSPLASH_IMAGES,
   generateRandomHandle,
   InboxMessageDTO,
   PostDTO,
@@ -9,6 +10,63 @@ import {
   ReactionType,
   UserIdentityDTO,
 } from '../../shared';
+
+export const MOBILE_SEED_POSTS: PostDTO[] = [
+  {
+    _id: 'seed-post-1',
+    authorHandle: 'GoldenWizard',
+    content:
+      'Told my boss at the office my Wi-Fi crashed during the 4PM work standup when I was actually already in line for rooftop tacos & margaritas 🌮🤫',
+    tag: '#Work',
+    categories: ['#Work', '#NightOut'],
+    keywords: ['boss', 'office', 'work', 'standup'],
+    background: CURATED_GRADIENTS[0],
+    location: { type: 'Point', coordinates: [-74.006, 40.7128], label: 'Near You' },
+    reactions: { fire: 14, skull: 8, eyes: 5, heart: 3 },
+    myReactions: [],
+    comments: [],
+    commentsCount: 0,
+    flagsCount: 0,
+    isHidden: false,
+    createdAt: new Date(Date.now() - 1000 * 60 * 8).toISOString(),
+  },
+  {
+    _id: 'seed-post-2',
+    authorHandle: 'NeonPanther',
+    content:
+      'Whoever was wearing the vintage neon green puffer at the 2AM warehouse rave party last night... we locked eyes 3 times. Drop a sign 👀⚡',
+    tag: '#NightOut',
+    categories: ['#NightOut', '#SexAndDating'],
+    keywords: ['warehouse', 'rave', 'party'],
+    background: CURATED_UNSPLASH_IMAGES[2],
+    location: { type: 'Point', coordinates: [-73.998, 40.7205], label: 'Near You' },
+    reactions: { fire: 22, skull: 2, eyes: 19, heart: 11 },
+    myReactions: [],
+    comments: [],
+    commentsCount: 0,
+    flagsCount: 0,
+    isHidden: false,
+    createdAt: new Date(Date.now() - 1000 * 60 * 24).toISOString(),
+  },
+  {
+    _id: 'seed-post-3',
+    authorHandle: 'AcidRebel',
+    content:
+      'My gym crush finally asked to spot me on bench press today and I forgot how to count past 4 reps 💀🏋️‍♂️',
+    tag: '#Gym',
+    categories: ['#Gym', '#SexAndDating'],
+    keywords: ['gym', 'crush', 'bench'],
+    background: CURATED_GRADIENTS[1],
+    location: { type: 'Point', coordinates: [-74.012, 40.708], label: 'Near You' },
+    reactions: { fire: 31, skull: 6, eyes: 4, heart: 18 },
+    myReactions: [],
+    comments: [],
+    commentsCount: 0,
+    flagsCount: 0,
+    isHidden: false,
+    createdAt: new Date(Date.now() - 1000 * 60 * 50).toISOString(),
+  },
+];
 
 function resolveMobileApiBase(): string {
   const raw =
@@ -30,7 +88,7 @@ let memoryHandle = '';
 async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
-  timeoutMs = 70000
+  timeoutMs = 25000
 ): Promise<Response> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,7 +138,7 @@ export async function initMobileIdentity(
           preferredHandle: savedHandle,
         }),
       },
-      70000
+      25000
     );
     if (res.ok) {
       const data: UserIdentityDTO = await res.json();

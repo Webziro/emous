@@ -43,6 +43,7 @@ import {
   fetchMobilePosts,
   flagMobilePost,
   initMobileIdentity,
+  MOBILE_SEED_POSTS,
   reactMobilePost,
   saveMobileInboxReply,
   shuffleMobileBackground,
@@ -198,12 +199,17 @@ export default function App() {
       }
     } catch {
       if (!hasCached) {
-        setFeedError('Could not reach server. Tap Retry to reload confessions.');
+        setPosts(MOBILE_SEED_POSTS);
+        showBanner(
+          'Offline Preview 📴',
+          'Showing starter cards while server wakes up. Tap Feed to refresh.',
+          'yellow'
+        );
       }
     } finally {
       setLoadingFeed(false);
     }
-  }, [feedMode, selectedTag, coords]);
+  }, [feedMode, selectedTag, coords, showBanner]);
 
   useEffect(() => {
     loadFeed();
@@ -276,18 +282,62 @@ export default function App() {
         lat: coords.lat,
         lng: coords.lng,
       });
-      setPosts((prev) => [created, ...prev]);
+      setPosts((prev) => {
+        const next = [created, ...prev];
+        AsyncStorage.setItem(POSTS_CACHE_KEY, JSON.stringify(next.slice(0, 60))).catch(() => {});
+        return next;
+      });
       setFeedError(null);
       setDraftText('');
       setComposerVisible(false);
       setActiveTab('feed');
       showBanner('Card Dropped 🚀', 'Your anonymous confession is live on the feed.', 'lime');
     } catch (err: any) {
-      showBanner(
-        'Could Not Drop Card',
-        err?.message || 'Server is waking up or unreachable. Please try again.',
-        'pink'
-      );
+      const msg = String(err?.message || '');
+      const isNetworkIssue =
+        !msg ||
+        msg.toLowerCase().includes('timed out') ||
+        msg.toLowerCase().includes('network request failed') ||
+        msg.toLowerCase().includes('failed to fetch');
+
+      if (isNetworkIssue) {
+        const localPost: PostDTO = {
+          _id: `local-${Date.now()}`,
+          authorHandle: currentHandle,
+          content: draftText.trim(),
+          tag: draftTag,
+          categories: [draftTag],
+          keywords: [],
+          background: draftBg,
+          location: {
+            type: 'Point',
+            coordinates: [coords.lng, coords.lat],
+            label: 'Near You',
+          },
+          reactions: { fire: 0, skull: 0, eyes: 0, heart: 0 },
+          myReactions: [],
+          comments: [],
+          commentsCount: 0,
+          flagsCount: 0,
+          isHidden: false,
+          createdAt: new Date().toISOString(),
+        };
+        setPosts((prev) => {
+          const next = [localPost, ...prev];
+          AsyncStorage.setItem(POSTS_CACHE_KEY, JSON.stringify(next.slice(0, 60))).catch(() => {});
+          return next;
+        });
+        setDraftText('');
+        setComposerVisible(false);
+        setActiveTab('feed');
+        showBanner(
+          'Saved Locally 📴',
+          'Server unreachable right now — card added to your feed.',
+          'yellow'
+        );
+      } else {
+        showBanner('Could Not Drop Card', msg, 'pink');
+      }
     } finally {
       setIsPublishing(false);
     }
