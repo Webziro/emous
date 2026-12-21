@@ -8,7 +8,7 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://emous.onrender.com/api/v1",
+        "EXPO_PUBLIC_API_URL": "https://emous.vercel.app/api/v1",
         "EXPO_PUBLIC_WEB_URL": "https://emous.vercel.app"
       }
     },
@@ -18,7 +18,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://emous.onrender.com/api/v1",
+        "EXPO_PUBLIC_API_URL": "https://emous.vercel.app/api/v1",
         "EXPO_PUBLIC_WEB_URL": "https://emous.vercel.app"
       }
     },
@@ -28,7 +28,7 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://emous.onrender.com/api/v1",
+        "EXPO_PUBLIC_API_URL": "https://emous.vercel.app/api/v1",
         "EXPO_PUBLIC_WEB_URL": "https://emous.vercel.app"
       }
     }

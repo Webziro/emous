@@ -147,10 +147,11 @@ function resolveApiBase(): string {
     (typeof window !== 'undefined' &&
     window.location.hostname !== 'localhost' &&
     window.location.hostname !== '127.0.0.1'
-      ? 'https://emous.onrender.com/api/v1'
+      ? '/api/v1'
       : 'http://localhost:4000/api/v1');
 
   const trimmed = raw.trim().replace(/\/+$/, '');
+  if (trimmed === '/api/v1') return trimmed;
   if (trimmed.endsWith('/api/v1')) return trimmed;
   if (trimmed.endsWith('/api')) return `${trimmed}/v1`;
   return `${trimmed}/api/v1`;

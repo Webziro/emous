@@ -70,7 +70,7 @@ export const MOBILE_SEED_POSTS: PostDTO[] = [
 
 function resolveMobileApiBase(): string {
   const raw =
-    process.env.EXPO_PUBLIC_API_URL || 'https://emous.onrender.com/api/v1';
+    process.env.EXPO_PUBLIC_API_URL || 'https://emous.vercel.app/api/v1';
   const trimmed = raw.trim().replace(/\/+$/, '');
   if (trimmed.endsWith('/api/v1')) return trimmed;
   if (trimmed.endsWith('/api')) return `${trimmed}/v1`;

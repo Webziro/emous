@@ -14,6 +14,10 @@ const nextConfig = {
   async rewrites() {
     return [
       {
+        source: '/api/v1/:path*',
+        destination: 'https://emous.onrender.com/api/v1/:path*',
+      },
+      {
         source: '/feed/:slug*',
         destination: '/?topic=:slug*',
       },
