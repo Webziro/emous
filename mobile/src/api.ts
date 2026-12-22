@@ -387,6 +387,28 @@ export async function startMobileGame(payload: {
   return data;
 }
 
+export async function checkMobileAppUpdate(): Promise<{
+  latestMobileVersionCode: number;
+  playStoreUrl: string;
+} | null> {
+  try {
+    const res = await fetchWithTimeout(`${API_BASE_URL}/health`, {}, 10000);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (typeof data.latestMobileVersionCode === 'number') {
+      return {
+        latestMobileVersionCode: data.latestMobileVersionCode,
+        playStoreUrl:
+          data.playStoreUrl ||
+          'https://play.google.com/store/apps/details?id=app.emous.mobile',
+      };
+    }
+  } catch {
+    // Non-fatal
+  }
+  return null;
+}
+
 export async function quitMobileGame(matchId: string): Promise<void> {
   const deviceId = getMobileDeviceId();
   await fetchWithTimeout(

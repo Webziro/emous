@@ -640,6 +640,8 @@ export default function EmousHomeApp() {
   const [testerKey, setTesterKey] = useState<string>('');
   const [testerInput, setTesterInput] = useState<string>('');
   const [isTesterUnlocked, setIsTesterUnlocked] = useState(false);
+  const [showHiddenTesterInput, setShowHiddenTesterInput] = useState(false);
+  const [testerTapCount, setTesterTapCount] = useState(0);
   const [activeMatch, setActiveMatch] = useState<{
     matchId: string;
     inviteCode: string;
@@ -2530,10 +2532,18 @@ export default function EmousHomeApp() {
         <main className="max-w-4xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 space-y-5">
           <div className="bg-emous-lime text-black rounded-2xl sm:rounded-3xl p-4 sm:p-5 flyer-card space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 bg-black text-emous-yellow text-[10px] sm:text-xs font-display font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = testerTapCount + 1;
+                  setTesterTapCount(next);
+                  if (next >= 5) setShowHiddenTesterInput(true);
+                }}
+                className="inline-flex items-center gap-1.5 bg-black text-emous-yellow text-[10px] sm:text-xs font-display font-extrabold px-2.5 py-0.5 rounded-full uppercase cursor-default"
+              >
                 <Gamepad2 className="w-3.5 h-3.5" />
                 <span>HARDCORE TRIVIA • 10S / QUESTION</span>
-              </span>
+              </button>
               <span className="bg-black text-emous-lime text-[10px] sm:text-xs font-display font-extrabold px-3 py-1 rounded-full">
                 {isTesterUnlocked
                   ? '♾️ UNLIMITED TESTER MODE'
@@ -2546,14 +2556,14 @@ export default function EmousHomeApp() {
             <p className="text-xs sm:text-sm font-bold opacity-85">
               5 difficult questions • Options A–D • Max 2 plays/day per phone IP.
             </p>
-            {!isTesterUnlocked && !activeMatch && (
+            {showHiddenTesterInput && !isTesterUnlocked && !activeMatch && (
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 <input
                   type="password"
                   value={testerInput}
                   onChange={(e) => setTesterInput(e.target.value)}
-                  placeholder="Developer passcode for unlimited testing"
-                  className="bg-black/90 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl border border-black/30 w-60"
+                  placeholder="Enter passcode"
+                  className="bg-black/90 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl border border-black/30 w-52"
                 />
                 <button
                   type="button"
@@ -2565,10 +2575,11 @@ export default function EmousHomeApp() {
                       sessionStorage.setItem('emous_tester_key', k);
                     }
                     loadWebGameStatus(k);
+                    setShowHiddenTesterInput(false);
                   }}
                   className="bg-black text-emous-yellow font-display font-extrabold text-[11px] px-3 py-1.5 rounded-xl uppercase"
                 >
-                  Unlock Testing
+                  Unlock
                 </button>
               </div>
             )}

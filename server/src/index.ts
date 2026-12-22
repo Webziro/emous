@@ -12,7 +12,7 @@ import { analyticsRouter } from './routes/analytics';
 import { loyaltyRouter } from './routes/loyalty';
 import { gameRouter } from './routes/game';
 import { securityMiddleware } from './safety';
-import { BRAND } from '../../shared';
+import { APP_LATEST_MOBILE_VERSION_CODE, BRAND, PLAY_STORE_URL } from '../../shared';
 
 dotenv.config();
 
@@ -53,6 +53,10 @@ export function createApp() {
       brand: BRAND.name,
       domain: BRAND.domain,
       dbMode: isUsingMongo() ? 'mongodb-atlas' : 'local-ephemeral',
+      latestMobileVersionCode:
+        Number(process.env.MOBILE_LATEST_VERSION_CODE) ||
+        APP_LATEST_MOBILE_VERSION_CODE,
+      playStoreUrl: PLAY_STORE_URL,
       timestamp: new Date().toISOString(),
     });
   });

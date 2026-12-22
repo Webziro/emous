@@ -52,6 +52,7 @@ import {
   UserIdentityDTO,
 } from '../shared';
 import {
+  checkMobileAppUpdate,
   createMobilePost,
   fetchMobileGameStatus,
   fetchMobileInbox,
@@ -74,6 +75,7 @@ const HANDLE_STORAGE_KEY = '@emous_handle_v1';
 const POSTS_CACHE_KEY = '@emous_posts_cache_v1';
 const INBOX_CACHE_KEY = '@emous_inbox_cache_v1';
 const REACTIONS_CACHE_KEY = '@emous_reactions_cache_v1';
+const LOCAL_MOBILE_VERSION_CODE = 16;
 
 export default function App() {
   // Navigation Tab ('feed' | 'trending' | 'game' | 'inbox')
@@ -169,6 +171,12 @@ export default function App() {
   const [testerKey, setTesterKey] = useState('');
   const [testerInput, setTesterInput] = useState('');
   const [isTesterUnlocked, setIsTesterUnlocked] = useState(false);
+  const [showHiddenTesterInput, setShowHiddenTesterInput] = useState(false);
+  const [testerTapCount, setTesterTapCount] = useState(0);
+  const [updateBanner, setUpdateBanner] = useState<{
+    latestCode: number;
+    url: string;
+  } | null>(null);
 
   // Active Quiz Session State
   const [activeMatch, setActiveMatch] = useState<{
@@ -527,6 +535,19 @@ export default function App() {
     STORY_COLOR_PAIRS.find((t) => t.id === storyThemeId) ||
     STORY_COLOR_PAIRS[0];
 
+  // Check for Play Store App Updates on launch
+  useEffect(() => {
+    (async () => {
+      const info = await checkMobileAppUpdate();
+      if (info && info.latestMobileVersionCode > LOCAL_MOBILE_VERSION_CODE) {
+        setUpdateBanner({
+          latestCode: info.latestMobileVersionCode,
+          url: info.playStoreUrl,
+        });
+      }
+    })();
+  }, []);
+
   // Load Trending Radar
   const loadTrending = useCallback(async () => {
     setLoadingTrending(true);
@@ -747,6 +768,53 @@ export default function App() {
           </TouchableOpacity>
         </View>
       </View>
+
+      {updateBanner && (
+        <View
+          style={{
+            backgroundColor: COLORS.accentYellow,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            borderBottomWidth: 3,
+            borderBottomColor: '#000',
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
+          <Text
+            style={{
+              color: '#0D0D11',
+              fontWeight: '900',
+              fontSize: 12,
+              flex: 1,
+            }}
+          >
+            🚀 New emous update available! Update for latest features.
+          </Text>
+          <TouchableOpacity
+            onPress={() => Linking.openURL(updateBanner.url)}
+            style={{
+              backgroundColor: COLORS.accentPink,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 10,
+              borderWidth: 2,
+              borderColor: '#000',
+            }}
+          >
+            <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 11 }}>
+              UPDATE
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => setUpdateBanner(null)}>
+            <Text style={{ color: '#0D0D11', fontWeight: '900', fontSize: 15 }}>
+              ✕
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* ===================================================================
           SCREEN 1: THE APP HOME FEED (GLOBAL TAGS & 5-MILE NEAR ME)
@@ -1292,7 +1360,16 @@ export default function App() {
         <ScrollView contentContainerStyle={styles.inboxContainer}>
           <View style={styles.gameHeroBanner}>
             <View style={styles.gameHeroTopRow}>
-              <Text style={styles.gameKicker}>HARDCORE TRIVIA • 10S / QUESTION</Text>
+              <TouchableOpacity
+                activeOpacity={1}
+                onPress={() => {
+                  const next = testerTapCount + 1;
+                  setTesterTapCount(next);
+                  if (next >= 5) setShowHiddenTesterInput(true);
+                }}
+              >
+                <Text style={styles.gameKicker}>HARDCORE TRIVIA • 10S / QUESTION</Text>
+              </TouchableOpacity>
               <View style={styles.playsBadge}>
                 <Text style={styles.playsBadgeText}>
                   {isTesterUnlocked
@@ -1305,12 +1382,12 @@ export default function App() {
             <Text style={styles.gameHeroSub}>
               5 difficult questions • Options A–D • Max 2 plays/day per phone IP.
             </Text>
-            {!isTesterUnlocked && !activeMatch && (
+            {showHiddenTesterInput && !isTesterUnlocked && !activeMatch && (
               <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
                 <TextInput
                   value={testerInput}
                   onChangeText={setTesterInput}
-                  placeholder="Dev passcode (unlimited test)"
+                  placeholder="Enter passcode"
                   placeholderTextColor="#9CA3AF"
                   secureTextEntry
                   style={{
@@ -1331,6 +1408,7 @@ export default function App() {
                     setTesterKey(k);
                     await AsyncStorage.setItem('@emous_tester_key', k);
                     loadGameStatus(k);
+                    setShowHiddenTesterInput(false);
                   }}
                   style={{
                     backgroundColor: '#0D0D11',
