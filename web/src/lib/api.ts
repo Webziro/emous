@@ -1290,4 +1290,17 @@ export async function pollWebGameMatch(matchId: string): Promise<{
   return data;
 }
 
+export async function deleteAdminPost(
+  adminSecret: string,
+  postId: string
+): Promise<{ deleted: boolean; _id: string }> {
+  const res = await fetch(`${API_BASE}/posts/admin/${postId}`, {
+    method: 'DELETE',
+    headers: { 'x-admin-secret': adminSecret },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to delete post');
+  return data;
+}
+
 export { POPULAR_TAGS };

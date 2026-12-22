@@ -6,10 +6,13 @@ import {
   AnalyticsSummaryDTO,
   GameWinnerDTO,
   HostSessionDTO,
+  PostDTO,
   RewardClaimDTO,
+  deleteAdminPost,
   fetchAdminClaims,
   fetchAdminGameWinners,
   fetchAnalyticsSummary,
+  fetchPosts,
   updateAdminClaimStatus,
   updateAdminGameWinnerStatus,
 } from '@/lib/api-bundle';
@@ -28,6 +31,7 @@ import {
   Users,
   Wallet,
   XCircle,
+  Trash2,
 } from 'lucide-react';
 
 export default function AdminFounderDashboard() {
@@ -36,11 +40,12 @@ export default function AdminFounderDashboard() {
   const [authError, setAuthError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'analytics' | 'payouts' | 'game'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'payouts' | 'game' | 'feed'>('analytics');
   const [summary, setSummary] = useState<AnalyticsSummaryDTO | null>(null);
   const [claims, setClaims] = useState<RewardClaimDTO[]>([]);
   const [sessions, setSessions] = useState<HostSessionDTO[]>([]);
   const [gameWinners, setGameWinners] = useState<GameWinnerDTO[]>([]);
+  const [feedPosts, setFeedPosts] = useState<PostDTO[]>([]);
   const [payRefs, setPayRefs] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string | null>(null);
 
@@ -53,15 +58,17 @@ export default function AdminFounderDashboard() {
     setIsLoading(true);
     setAuthError('');
     try {
-      const [analyticsData, loyaltyData, gameData] = await Promise.all([
+      const [analyticsData, loyaltyData, gameData, feedData] = await Promise.all([
         fetchAnalyticsSummary(secret, 14),
         fetchAdminClaims(secret),
         fetchAdminGameWinners(secret),
+        fetchPosts({ mode: 'global' }),
       ]);
       setSummary(analyticsData);
       setClaims(loyaltyData.claims || []);
       setSessions(loyaltyData.sessions || []);
       setGameWinners(gameData.winners || []);
+      setFeedPosts(feedData.posts || []);
       setAdminSecret(secret);
       if (typeof window !== 'undefined') {
         sessionStorage.setItem('emous_admin_secret', secret);
@@ -132,6 +139,16 @@ export default function AdminFounderDashboard() {
       );
     } catch (err: any) {
       showToast(err?.message || 'Could not update winner');
+    }
+  };
+
+  const handleDeleteFeedPost = async (postId: string) => {
+    try {
+      await deleteAdminPost(adminSecret, postId);
+      setFeedPosts((prev) => prev.filter((p) => p._id !== postId));
+      showToast('Post permanently deleted from feed 🗑️');
+    } catch (err: any) {
+      showToast(err?.message || 'Could not delete post');
     }
   };
 
@@ -327,6 +344,18 @@ export default function AdminFounderDashboard() {
                 {gameWinners.filter((w) => w.status === 'pending').length} Pending
               </span>
             )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('feed')}
+            className={`px-4 py-2.5 rounded-2xl font-display font-extrabold text-xs sm:text-sm uppercase flyer-btn inline-flex items-center gap-2 ${
+              activeTab === 'feed'
+                ? 'bg-red-600 text-white'
+                : 'bg-emous-surface text-white'
+            }`}
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Feed Moderation ({feedPosts.length})</span>
           </button>
         </div>
 
@@ -805,6 +834,55 @@ export default function AdminFounderDashboard() {
                         className="w-5 h-5 accent-emous-lime cursor-pointer"
                       />
                     </label>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ================================================================
+            TAB 4: FEED MODERATION (ADMIN DELETE POSTS)
+           ================================================================ */}
+        {activeTab === 'feed' && (
+          <div className="space-y-4">
+            <h2 className="font-display font-extrabold text-lg text-emous-yellow">
+              🗑️ Live Feed Posts ({feedPosts.length})
+            </h2>
+            {feedPosts.length === 0 ? (
+              <div className="bg-emous-surface rounded-3xl p-8 text-center flyer-card">
+                <p className="font-bold text-sm text-neutral-300">
+                  No posts found on the live feed.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {feedPosts.map((post) => (
+                  <div
+                    key={post._id}
+                    className="bg-emous-surface rounded-3xl p-4 flyer-card border-2 border-black flex flex-col justify-between gap-3"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="bg-black text-emous-lime font-extrabold px-2.5 py-0.5 rounded-full">
+                          @{post.authorHandle} • {post.tag}
+                        </span>
+                        <span className="text-neutral-400 font-bold text-[11px]">
+                          🚩 {post.flagsCount} flags •{' '}
+                          {new Date(post.createdAt).toLocaleDateString()}
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-white leading-snug">
+                        “{post.content}”
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteFeedPost(post._id)}
+                      className="w-full bg-red-600 hover:bg-red-700 text-white font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn inline-flex items-center justify-center gap-1.5 uppercase"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Post from Feed</span>
+                    </button>
                   </div>
                 ))}
               </div>

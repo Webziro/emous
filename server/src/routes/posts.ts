@@ -10,6 +10,7 @@ import {
 } from '../db';
 import { createRateLimiter, inspectAndSanitizeText } from '../safety';
 import { maybeSyncLiveNewsToFeed } from '../services/newsFeed';
+import { getAdminSecret, isValidAdminSecret } from '../telemetry';
 import {
   ALL_BACKGROUNDS,
   BRAND,
@@ -1094,5 +1095,40 @@ postsRouter.post('/:id/flag', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Error in POST /posts/:id/flag:', err);
     return res.status(500).json({ error: 'Failed to flag post.' });
+  }
+});
+
+/**
+ * DELETE /api/v1/posts/admin/:id
+ * Admin-protected permanent deletion of any post in the feed.
+ */
+postsRouter.delete('/admin/:id', async (req: Request, res: Response) => {
+  if (!getAdminSecret()) {
+    return res.status(503).json({ error: 'ADMIN_SECRET is not configured on the server.' });
+  }
+  if (!isValidAdminSecret(req)) {
+    return res.status(401).json({ error: 'Invalid admin secret.' });
+  }
+  try {
+    const postId = req.params.id;
+    if (isUsingMongo()) {
+      const deleted = await PostModel.findByIdAndDelete(postId);
+      if (!deleted) {
+        return res.status(404).json({ error: 'Post not found.' });
+      }
+      return res.json({ deleted: true, _id: postId });
+    }
+
+    reloadLocalStoreFromDiskIfNeeded();
+    const prevLen = localStore.posts.length;
+    localStore.posts = localStore.posts.filter((p) => p._id !== postId);
+    if (localStore.posts.length === prevLen) {
+      return res.status(404).json({ error: 'Post not found.' });
+    }
+    saveLocalStore();
+    return res.json({ deleted: true, _id: postId });
+  } catch (err) {
+    console.error('Error in DELETE /posts/admin/:id:', err);
+    return res.status(500).json({ error: 'Failed to delete post.' });
   }
 });
