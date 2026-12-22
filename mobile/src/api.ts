@@ -3,11 +3,18 @@ import {
   CardBackground,
   CURATED_GRADIENTS,
   CURATED_UNSPLASH_IMAGES,
+  GameLeaderboardEntryDTO,
+  GameLobbyMatchDTO,
+  GameMode,
+  GameQuestionPublicDTO,
+  GameTopic,
   generateRandomHandle,
   InboxMessageDTO,
   PostDTO,
   ReactionCounts,
   ReactionType,
+  TrendingPhraseItem,
+  TrendingTagItem,
   UserIdentityDTO,
 } from '../../shared';
 
@@ -306,4 +313,123 @@ export async function saveMobileInboxReply(
   if (!res.ok) throw new Error('Failed to save reply');
   const data = await res.json();
   return data.message;
+}
+
+export async function fetchMobileTrending(
+  period: '24h' | '7d' | 'all' = 'all'
+): Promise<{
+  trendingTags: TrendingTagItem[];
+  trendingPhrases: TrendingPhraseItem[];
+}> {
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/posts/trending?period=${period}`,
+    {},
+    20000
+  );
+  if (!res.ok) throw new Error('Failed to load trending');
+  return res.json();
+}
+
+export async function fetchMobileGameStatus(): Promise<{
+  playsUsedToday: number;
+  playsRemaining: number;
+  maxPlaysPerDay: number;
+  leaderboard: GameLeaderboardEntryDTO[];
+  lobby: GameLobbyMatchDTO[];
+}> {
+  const deviceId = getMobileDeviceId();
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/game/status?deviceId=${encodeURIComponent(deviceId)}`,
+    { headers: { 'x-device-id': deviceId } },
+    20000
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to load game status');
+  return data;
+}
+
+export async function startMobileGame(payload: {
+  handle: string;
+  mode: GameMode;
+  topic: GameTopic;
+  action?: 'create' | 'automatch' | 'join';
+  inviteCode?: string;
+}): Promise<{
+  matchId: string;
+  inviteCode: string;
+  mode: GameMode;
+  topic: string;
+  status: string;
+  secondsPerQuestion: number;
+  questions: GameQuestionPublicDTO[];
+}> {
+  const deviceId = getMobileDeviceId();
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/game/start`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({ ...payload, deviceId }),
+    },
+    25000
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not start game');
+  return data;
+}
+
+export async function submitMobileGame(payload: {
+  matchId: string;
+  answers: number[];
+  totalTimeMs: number;
+}): Promise<{
+  matchId: string;
+  inviteCode: string;
+  mode: GameMode;
+  status: string;
+  score: number;
+  totalQuestions: number;
+  totalTimeMs: number;
+  wonPrize: boolean;
+  winningCode?: string;
+  waitingForOpponent: boolean;
+  outcomeMessage: string;
+  winnerHandle?: string;
+}> {
+  const deviceId = getMobileDeviceId();
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/game/submit`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({ ...payload, deviceId }),
+    },
+    25000
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not submit answers');
+  return data;
+}
+
+export async function pollMobileGameMatch(matchId: string): Promise<{
+  status: string;
+  winnerHandle?: string;
+  wonPrize: boolean;
+  winningCode?: string;
+}> {
+  const deviceId = getMobileDeviceId();
+  const res = await fetchWithTimeout(
+    `${API_BASE_URL}/game/match/${matchId}?deviceId=${encodeURIComponent(deviceId)}`,
+    { headers: { 'x-device-id': deviceId } },
+    15000
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to poll match');
+  return data;
 }

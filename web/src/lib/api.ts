@@ -5,6 +5,7 @@ import {
   classifyPostTopics,
   CURATED_GRADIENTS,
   CURATED_UNSPLASH_IMAGES,
+  GameWinnerDTO,
   generateRandomHandle,
   HostSessionDTO,
   InboxMessageDTO,
@@ -1137,6 +1138,36 @@ export async function updateAdminClaimStatus(
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Failed to update claim');
+  return data;
+}
+
+export async function fetchAdminGameWinners(adminSecret: string): Promise<{
+  winners: GameWinnerDTO[];
+}> {
+  const res = await fetch(`${API_BASE}/game/admin/winners`, {
+    headers: { 'x-admin-secret': adminSecret },
+    cache: 'no-store',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Unauthorized');
+  return data;
+}
+
+export async function updateAdminGameWinnerStatus(
+  adminSecret: string,
+  winnerId: string,
+  status: 'pending' | 'paid' | 'rejected'
+): Promise<{ winner: GameWinnerDTO }> {
+  const res = await fetch(`${API_BASE}/game/admin/winners/${winnerId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-secret': adminSecret,
+    },
+    body: JSON.stringify({ status }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to update winner');
   return data;
 }
 

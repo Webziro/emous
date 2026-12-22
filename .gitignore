@@ -3,3 +3,6 @@ dist/
 .next/
 .expo/
 .env
+credentials/
+credentials.json
+*.jks

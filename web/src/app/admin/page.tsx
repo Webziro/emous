@@ -4,11 +4,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
   AnalyticsSummaryDTO,
+  GameWinnerDTO,
   HostSessionDTO,
   RewardClaimDTO,
   fetchAdminClaims,
+  fetchAdminGameWinners,
   fetchAnalyticsSummary,
   updateAdminClaimStatus,
+  updateAdminGameWinnerStatus,
 } from '@/lib/api-bundle';
 import {
   ArrowLeft,
@@ -33,10 +36,11 @@ export default function AdminFounderDashboard() {
   const [authError, setAuthError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'analytics' | 'payouts'>('analytics');
+  const [activeTab, setActiveTab] = useState<'analytics' | 'payouts' | 'game'>('analytics');
   const [summary, setSummary] = useState<AnalyticsSummaryDTO | null>(null);
   const [claims, setClaims] = useState<RewardClaimDTO[]>([]);
   const [sessions, setSessions] = useState<HostSessionDTO[]>([]);
+  const [gameWinners, setGameWinners] = useState<GameWinnerDTO[]>([]);
   const [payRefs, setPayRefs] = useState<Record<string, string>>({});
   const [toast, setToast] = useState<string | null>(null);
 
@@ -49,13 +53,15 @@ export default function AdminFounderDashboard() {
     setIsLoading(true);
     setAuthError('');
     try {
-      const [analyticsData, loyaltyData] = await Promise.all([
+      const [analyticsData, loyaltyData, gameData] = await Promise.all([
         fetchAnalyticsSummary(secret, 14),
         fetchAdminClaims(secret),
+        fetchAdminGameWinners(secret),
       ]);
       setSummary(analyticsData);
       setClaims(loyaltyData.claims || []);
       setSessions(loyaltyData.sessions || []);
+      setGameWinners(gameData.winners || []);
       setAdminSecret(secret);
       if (typeof window !== 'undefined') {
         sessionStorage.setItem('emous_admin_secret', secret);
@@ -107,6 +113,25 @@ export default function AdminFounderDashboard() {
       loadAll(adminSecret);
     } catch (err: any) {
       showToast(err?.message || 'Could not update claim');
+    }
+  };
+
+  const handleMarkGameWinner = async (
+    winnerId: string,
+    status: 'pending' | 'paid' | 'rejected'
+  ) => {
+    try {
+      const res = await updateAdminGameWinnerStatus(adminSecret, winnerId, status);
+      setGameWinners((prev) =>
+        prev.map((w) => (w._id === winnerId ? res.winner : w))
+      );
+      showToast(
+        status === 'paid'
+          ? 'Marked Game Winner ₦1,000 PAID ✓'
+          : `Game Winner marked ${status}`
+      );
+    } catch (err: any) {
+      showToast(err?.message || 'Could not update winner');
     }
   };
 
@@ -284,6 +309,22 @@ export default function AdminFounderDashboard() {
             {pendingClaims.length > 0 && (
               <span className="bg-emous-yellow text-black text-[11px] font-extrabold px-2 py-0.5 rounded-full border border-black">
                 {pendingClaims.length} Pending
+              </span>
+            )}
+          </button>
+
+          <button
+            onClick={() => setActiveTab('game')}
+            className={`px-4 py-2.5 rounded-2xl font-display font-extrabold text-xs sm:text-sm uppercase flyer-btn inline-flex items-center gap-2 ${
+              activeTab === 'game'
+                ? 'bg-emous-yellow text-black'
+                : 'bg-emous-surface text-white'
+            }`}
+          >
+            <span>🏆 ₦1,000 Game Winners</span>
+            {gameWinners.filter((w) => w.status === 'pending').length > 0 && (
+              <span className="bg-emous-pink text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full border border-black">
+                {gameWinners.filter((w) => w.status === 'pending').length} Pending
               </span>
             )}
           </button>
@@ -681,6 +722,93 @@ export default function AdminFounderDashboard() {
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            TAB 3: ₦1,000 TRIVIA GAME WINNERS & EXACT WINNING CODE AUDIT
+           ================================================================ */}
+        {activeTab === 'game' && (
+          <div className="space-y-4">
+            <h2 className="font-display font-extrabold text-lg text-emous-yellow">
+              🏆 ₦1,000 Game Winners ({gameWinners.length})
+            </h2>
+
+            {gameWinners.length === 0 ? (
+              <div className="bg-emous-surface rounded-3xl p-8 text-center flyer-card">
+                <p className="font-bold text-sm text-neutral-300">
+                  No ₦1,000 trivia game winners yet. When a user wins Vs System
+                  (5/5) or 1v1 (≥3/5), their exact matching winning code appears here!
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {gameWinners.map((w) => (
+                  <div
+                    key={w._id}
+                    className="bg-emous-surface rounded-3xl p-5 flyer-card space-y-3 border-2 border-black"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="bg-emous-yellow text-black text-xs font-display font-extrabold px-3 py-1 rounded-full border-2 border-black">
+                        CODE: {w.winningCode}
+                      </span>
+                      <span
+                        className={`text-[11px] font-display font-extrabold uppercase px-2.5 py-0.5 rounded-full border border-black ${
+                          w.status === 'paid'
+                            ? 'bg-emous-lime text-black'
+                            : w.status === 'rejected'
+                            ? 'bg-red-600 text-white'
+                            : 'bg-emous-pink text-white animate-pulse'
+                        }`}
+                      >
+                        {w.status === 'paid'
+                          ? '✓ PAID ₦1,000'
+                          : w.status === 'rejected'
+                          ? 'REJECTED'
+                          : 'PENDING TRANSFER'}
+                      </span>
+                    </div>
+
+                    <div className="bg-black/80 rounded-2xl p-3 border border-white/15 space-y-1 text-xs">
+                      <p className="font-extrabold text-white">
+                        @{w.handle} • {w.mode === 'vs_system' ? '🤖 Vs System' : '⚔️ 1v1 Match'}
+                      </p>
+                      <p className="text-emous-lime font-bold">
+                        Topic: {w.topic} • Score: {w.score}/{w.totalQuestions} • Time:{' '}
+                        {(w.totalTimeMs / 1000).toFixed(1)}s
+                      </p>
+                      <p className="text-neutral-400 text-[11px]">
+                        IP Hash: {w.ipHash} • {new Date(w.createdAt).toLocaleString()}
+                      </p>
+                      {w.accountNumber && (
+                        <p className="text-emous-yellow font-bold pt-1">
+                          Bank: {w.bankName} — {w.accountNumber} ({w.accountName})
+                        </p>
+                      )}
+                    </div>
+
+                    <label className="flex items-center justify-between gap-2 bg-black/75 rounded-xl px-3.5 py-2.5 border border-white/15 cursor-pointer">
+                      <span className="text-xs font-display font-extrabold text-white">
+                        {w.status === 'paid'
+                          ? '✓ ₦1,000 Transfer Paid'
+                          : 'Tick Paid after manual transfer'}
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={w.status === 'paid'}
+                        onChange={(e) =>
+                          handleMarkGameWinner(
+                            w._id,
+                            e.target.checked ? 'paid' : 'pending'
+                          )
+                        }
+                        className="w-5 h-5 accent-emous-lime cursor-pointer"
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </main>

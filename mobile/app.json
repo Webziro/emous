@@ -23,7 +23,7 @@
     },
     "android": {
       "package": "app.emous.mobile",
-      "versionCode": 1,
+      "versionCode": 16,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0D0D11"
@@ -49,8 +49,9 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "63c4c0a9-f393-41d3-8537-0b74b71c0c2d"
+        "projectId": "c1e15c7d-d3fd-4e8a-9107-c671106ddd0d"
       }
-    }
+    },
+    "owner": "devstan"
   }
 }

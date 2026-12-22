@@ -169,6 +169,68 @@ export interface LocalRewardClaimDoc {
   updatedAt: string;
 }
 
+export interface LocalGameMatchDoc {
+  _id: string;
+  inviteCode: string;
+  mode: 'vs_system' | 'vs_player';
+  topic: string;
+  questionIds: string[];
+  status: 'waiting' | 'in_progress' | 'completed';
+  players: {
+    deviceId: string;
+    handle: string;
+    ipHash: string;
+    score: number;
+    totalTimeMs: number;
+    startedAt: string;
+    submittedAt?: string;
+    answers?: number[];
+  }[];
+  winnerDeviceId?: string;
+  winnerHandle?: string;
+  winningCode?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LocalGameAttemptDoc {
+  _id: string;
+  dateKey: string;
+  ipHash: string;
+  deviceId: string;
+  matchId: string;
+  mode: 'vs_system' | 'vs_player';
+  topic: string;
+  handle: string;
+  score: number;
+  totalQuestions: number;
+  totalTimeMs: number;
+  wonPrize: boolean;
+  createdAt: string;
+}
+
+export interface LocalGameWinnerDoc {
+  _id: string;
+  winningCode: string;
+  matchId: string;
+  handle: string;
+  mode: 'vs_system' | 'vs_player';
+  topic: string;
+  score: number;
+  totalQuestions: number;
+  totalTimeMs: number;
+  rewardNaira: number;
+  ipHash: string;
+  deviceId: string;
+  bankName?: string;
+  accountNumber?: string;
+  accountName?: string;
+  contactPhone?: string;
+  status: 'pending' | 'paid' | 'rejected';
+  paidAt?: string;
+  createdAt: string;
+}
+
 interface LocalDBState {
   users: LocalUserDoc[];
   posts: LocalPostDoc[];
@@ -176,6 +238,9 @@ interface LocalDBState {
   analytics: LocalAnalyticsDoc[];
   hostSessions: LocalHostSessionDoc[];
   rewardClaims: LocalRewardClaimDoc[];
+  gameMatches: LocalGameMatchDoc[];
+  gameAttempts: LocalGameAttemptDoc[];
+  gameWinners: LocalGameWinnerDoc[];
 }
 
 const DATA_FILE = fs.existsSync(path.join(process.cwd(), 'data'))
@@ -189,6 +254,9 @@ export const localStore: LocalDBState = {
   analytics: [],
   hostSessions: [],
   rewardClaims: [],
+  gameMatches: [],
+  gameAttempts: [],
+  gameWinners: [],
 };
 
 let lastLoadedMtimeMs = 0;
@@ -218,6 +286,9 @@ export function reloadLocalStoreFromDiskIfNeeded(force = false) {
       localStore.analytics = raw.analytics || [];
       localStore.hostSessions = raw.hostSessions || [];
       localStore.rewardClaims = raw.rewardClaims || [];
+      localStore.gameMatches = raw.gameMatches || [];
+      localStore.gameAttempts = raw.gameAttempts || [];
+      localStore.gameWinners = raw.gameWinners || [];
       lastLoadedMtimeMs = stat.mtimeMs;
     }
   } catch {

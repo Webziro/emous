@@ -15,6 +15,8 @@ import {
   Animated,
   Easing,
   KeyboardAvoidingView,
+  BackHandler,
+  Linking,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -28,6 +30,16 @@ import {
   COLORS,
   CardBackground,
   CURATED_GRADIENTS,
+  GAME_ADMIN_EMAIL,
+  GAME_ADMIN_WHATSAPP,
+  GAME_MAX_PLAYS_PER_DAY,
+  GAME_SECONDS_PER_QUESTION,
+  GAME_TOPICS,
+  GameLeaderboardEntryDTO,
+  GameLobbyMatchDTO,
+  GameMode,
+  GameQuestionPublicDTO,
+  GameTopic,
   InboxMessageDTO,
   POPULAR_TAGS,
   PostDTO,
@@ -35,18 +47,25 @@ import {
   REACTION_TYPES,
   ReactionType,
   STORY_COLOR_PAIRS,
+  TrendingPhraseItem,
+  TrendingTagItem,
   UserIdentityDTO,
 } from '../shared';
 import {
   createMobilePost,
+  fetchMobileGameStatus,
   fetchMobileInbox,
   fetchMobilePosts,
+  fetchMobileTrending,
   flagMobilePost,
   initMobileIdentity,
   MOBILE_SEED_POSTS,
+  pollMobileGameMatch,
   reactMobilePost,
   saveMobileInboxReply,
   shuffleMobileBackground,
+  startMobileGame,
+  submitMobileGame,
 } from './src/api';
 
 const DEVICE_ID_STORAGE_KEY = '@emous_device_id_v1';
@@ -56,8 +75,18 @@ const INBOX_CACHE_KEY = '@emous_inbox_cache_v1';
 const REACTIONS_CACHE_KEY = '@emous_reactions_cache_v1';
 
 export default function App() {
-  // Navigation Tab ('feed' | 'inbox')
-  const [activeTab, setActiveTab] = useState<'feed' | 'inbox'>('feed');
+  // Navigation Tab ('feed' | 'trending' | 'game' | 'inbox')
+  const [activeTab, setActiveTab] = useState<'feed' | 'trending' | 'game' | 'inbox'>('feed');
+  const [tabHistory, setTabHistory] = useState<Array<'feed' | 'trending' | 'game' | 'inbox'>>([]);
+
+  const navigateTab = useCallback(
+    (next: 'feed' | 'trending' | 'game' | 'inbox') => {
+      if (next === activeTab) return;
+      setTabHistory((prev) => [...prev.slice(-8), activeTab]);
+      setActiveTab(next);
+    },
+    [activeTab]
+  );
 
   // Zero-Friction Identity
   const [identity, setIdentity] = useState<UserIdentityDTO | null>(null);
@@ -90,6 +119,76 @@ export default function App() {
   const [replyDraft, setReplyDraft] = useState('');
   const [storyThemeId, setStoryThemeId] = useState<string>('story-pink-lime');
   const storyViewShotRef = useRef<View>(null);
+
+  const handleGoBack = useCallback(() => {
+    if (composerVisible) {
+      setComposerVisible(false);
+      return true;
+    }
+    if (activeStoryItem) {
+      setActiveStoryItem(null);
+      return true;
+    }
+    if (tabHistory.length > 0) {
+      const prev = tabHistory[tabHistory.length - 1];
+      setTabHistory((h) => h.slice(0, -1));
+      setActiveTab(prev);
+      return true;
+    }
+    if (activeTab !== 'feed') {
+      setActiveTab('feed');
+      return true;
+    }
+    if (selectedTag !== 'All') {
+      setSelectedTag('All');
+      return true;
+    }
+    return false;
+  }, [composerVisible, activeStoryItem, tabHistory, activeTab, selectedTag]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', handleGoBack);
+    return () => sub.remove();
+  }, [handleGoBack]);
+
+  // Trending State
+  const [trendingPeriod, setTrendingPeriod] = useState<'24h' | '7d' | 'all'>('all');
+  const [trendingTags, setTrendingTags] = useState<TrendingTagItem[]>([]);
+  const [trendingPhrases, setTrendingPhrases] = useState<TrendingPhraseItem[]>([]);
+  const [loadingTrending, setLoadingTrending] = useState(false);
+
+  // ₦1,000 Trivia Game State
+  const [gameTopic, setGameTopic] = useState<GameTopic>('Mixed Hardcore');
+  const [playsRemaining, setPlaysRemaining] = useState<number>(GAME_MAX_PLAYS_PER_DAY);
+  const [leaderboard, setLeaderboard] = useState<GameLeaderboardEntryDTO[]>([]);
+  const [openLobby, setOpenLobby] = useState<GameLobbyMatchDTO[]>([]);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [loadingGame, setLoadingGame] = useState(false);
+
+  // Active Quiz Session State
+  const [activeMatch, setActiveMatch] = useState<{
+    matchId: string;
+    inviteCode: string;
+    mode: GameMode;
+    topic: string;
+    questions: GameQuestionPublicDTO[];
+  } | null>(null);
+  const [qIndex, setQIndex] = useState(0);
+  const [qTimer, setQTimer] = useState(GAME_SECONDS_PER_QUESTION);
+  const [answers, setAnswers] = useState<number[]>([]);
+  const quizStartMsRef = useRef<number>(0);
+  const [gameResult, setGameResult] = useState<{
+    matchId: string;
+    inviteCode: string;
+    mode: GameMode;
+    score: number;
+    totalQuestions: number;
+    totalTimeMs: number;
+    wonPrize: boolean;
+    winningCode?: string;
+    waitingForOpponent: boolean;
+    outcomeMessage: string;
+  } | null>(null);
 
   // Continuous Tag Ticker Animation & Expanded Action Pill state for Mobile
   const marqueeAnim = useRef(new Animated.Value(0)).current;
@@ -423,6 +522,161 @@ export default function App() {
     STORY_COLOR_PAIRS.find((t) => t.id === storyThemeId) ||
     STORY_COLOR_PAIRS[0];
 
+  // Load Trending Radar
+  const loadTrending = useCallback(async () => {
+    setLoadingTrending(true);
+    try {
+      const res = await fetchMobileTrending(trendingPeriod);
+      setTrendingTags(res.trendingTags || []);
+      setTrendingPhrases(res.trendingPhrases || []);
+    } catch {
+      showBanner('Trends Unavailable', 'Could not refresh trending topics.', 'yellow');
+    } finally {
+      setLoadingTrending(false);
+    }
+  }, [trendingPeriod, showBanner]);
+
+  useEffect(() => {
+    if (activeTab === 'trending') {
+      loadTrending();
+    }
+  }, [activeTab, loadTrending]);
+
+  // Load Game Status & Leaderboard
+  const loadGameStatus = useCallback(async () => {
+    try {
+      const data = await fetchMobileGameStatus();
+      setPlaysRemaining(data.playsRemaining);
+      setLeaderboard(data.leaderboard || []);
+      setOpenLobby(data.lobby || []);
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'game') {
+      loadGameStatus();
+    }
+  }, [activeTab, loadGameStatus]);
+
+  const finishQuiz = useCallback(
+    async (matchId: string, finalAnswers: number[]) => {
+      const elapsed = Math.max(1000, Date.now() - quizStartMsRef.current);
+      setLoadingGame(true);
+      try {
+        const res = await submitMobileGame({
+          matchId,
+          answers: finalAnswers,
+          totalTimeMs: elapsed,
+        });
+        setActiveMatch(null);
+        setGameResult(res);
+        loadGameStatus();
+        if (res.wonPrize) {
+          showBanner(
+            '🏆 YOU WON ₦1,000!',
+            `Winning Code: ${res.winningCode}`,
+            'lime'
+          );
+        }
+      } catch (err: any) {
+        showBanner('Submit Error', err?.message || 'Could not submit answers.', 'pink');
+        setActiveMatch(null);
+      } finally {
+        setLoadingGame(false);
+      }
+    },
+    [loadGameStatus, showBanner]
+  );
+
+  const handleSelectAnswer = useCallback(
+    (choiceIdx: number) => {
+      if (!activeMatch) return;
+      const nextAnswers = [...answers, choiceIdx];
+      if (qIndex + 1 < activeMatch.questions.length) {
+        setAnswers(nextAnswers);
+        setQIndex(qIndex + 1);
+        setQTimer(GAME_SECONDS_PER_QUESTION);
+      } else {
+        finishQuiz(activeMatch.matchId, nextAnswers);
+      }
+    },
+    [activeMatch, answers, qIndex, finishQuiz]
+  );
+
+  // 10-second per-question countdown timer
+  useEffect(() => {
+    if (!activeMatch) return;
+    if (qTimer <= 0) {
+      handleSelectAnswer(-1);
+      return;
+    }
+    const t = setTimeout(() => setQTimer((prev) => prev - 1), 1000);
+    return () => clearTimeout(t);
+  }, [activeMatch, qTimer, handleSelectAnswer]);
+
+  const handleStartGame = async (
+    mode: GameMode,
+    action: 'create' | 'automatch' | 'join' = 'create',
+    inviteCode?: string
+  ) => {
+    if (loadingGame) return;
+    setLoadingGame(true);
+    setGameResult(null);
+    try {
+      const res = await startMobileGame({
+        handle: currentHandle,
+        mode,
+        topic: gameTopic,
+        action,
+        inviteCode,
+      });
+      setActiveMatch({
+        matchId: res.matchId,
+        inviteCode: res.inviteCode,
+        mode: res.mode,
+        topic: res.topic,
+        questions: res.questions,
+      });
+      setAnswers([]);
+      setQIndex(0);
+      setQTimer(res.secondsPerQuestion || GAME_SECONDS_PER_QUESTION);
+      quizStartMsRef.current = Date.now();
+    } catch (err: any) {
+      showBanner('Cannot Start Game', err?.message || 'Try again later.', 'pink');
+    } finally {
+      setLoadingGame(false);
+    }
+  };
+
+  const handleCheckOpponent = async () => {
+    if (!gameResult) return;
+    try {
+      const res = await pollMobileGameMatch(gameResult.matchId);
+      if (res.status === 'completed') {
+        setGameResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                waitingForOpponent: false,
+                wonPrize: res.wonPrize,
+                winningCode: res.winningCode,
+                outcomeMessage: res.wonPrize
+                  ? `🏆 YOU WON ₦1,000! Code: ${res.winningCode}`
+                  : `@${res.winnerHandle || 'Opponent'} won this 1v1 round.`,
+              }
+            : null
+        );
+        loadGameStatus();
+      } else {
+        showBanner('Still Waiting', 'Opponent has not finished yet.', 'yellow');
+      }
+    } catch {
+      showBanner('Error', 'Could not check match status.', 'pink');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
@@ -432,6 +686,14 @@ export default function App() {
          =================================================================== */}
       <View style={styles.header}>
         <View style={styles.brandBadge}>
+          {(activeTab !== 'feed' || selectedTag !== 'All') && (
+            <TouchableOpacity
+              onPress={handleGoBack}
+              style={styles.headerBackBtn}
+            >
+              <Text style={styles.headerBackText}>← Back</Text>
+            </TouchableOpacity>
+          )}
           <Text style={styles.brandLogoText}>emous</Text>
           <View style={styles.handlePill}>
             <Text style={styles.handlePillText}>@{currentHandle}</Text>
@@ -441,6 +703,7 @@ export default function App() {
         <View style={styles.navTabs}>
           <TouchableOpacity
             onPress={() => {
+              setSelectedTag('All');
               setActiveTab('feed');
               loadFeed();
             }}
@@ -455,7 +718,7 @@ export default function App() {
                 activeTab === 'feed' && { color: '#FFFFFF' },
               ]}
             >
-              🔥 Feed
+              🔄 Refresh
             </Text>
           </TouchableOpacity>
         </View>
@@ -917,28 +1180,489 @@ export default function App() {
       )}
 
       {/* ===================================================================
-          BOTTOM ACTION BAR: INBOX (DOWN-LEFT) + DROP CARD (DOWN-RIGHT)
+          SCREEN 3: 📈 TRENDING RADAR
          =================================================================== */}
-      <View style={styles.bottomActionBar} pointerEvents="box-none">
+      {activeTab === 'trending' && (
+        <ScrollView contentContainerStyle={styles.inboxContainer}>
+          <View style={styles.trendingBanner}>
+            <Text style={styles.inboxHookKicker}>LIVE TOPIC RADAR</Text>
+            <Text style={styles.inboxHookTitle}>📈 Trending Now</Text>
+            <View style={styles.periodRow}>
+              {(['24h', '7d', 'all'] as const).map((p) => (
+                <TouchableOpacity
+                  key={p}
+                  onPress={() => setTrendingPeriod(p)}
+                  style={[
+                    styles.periodPill,
+                    trendingPeriod === p && { backgroundColor: COLORS.accentPink },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.periodPillText,
+                      trendingPeriod === p && { color: '#FFFFFF' },
+                    ]}
+                  >
+                    {p.toUpperCase()}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {loadingTrending ? (
+            <ActivityIndicator size="large" color={COLORS.accentLime} style={{ marginTop: 24 }} />
+          ) : (
+            <>
+              <Text style={styles.sectionHeaderTitle}>🔥 HOT HASHTAGS</Text>
+              <View style={styles.trendGrid}>
+                {trendingTags.map((t) => (
+                  <TouchableOpacity
+                    key={t.tag}
+                    onPress={() => {
+                      setSelectedTag(t.tag);
+                      navigateTab('feed');
+                    }}
+                    style={styles.trendTagCard}
+                  >
+                    <Text style={styles.trendTagTitle}>{t.tag}</Text>
+                    <Text style={styles.trendTagMeta}>
+                      {t.count} posts • {t.reactionsCount} reactions
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              {trendingPhrases.length > 0 && (
+                <>
+                  <Text style={[styles.sectionHeaderTitle, { marginTop: 18 }]}>
+                    💬 TRENDING PHRASES
+                  </Text>
+                  <View style={styles.phraseWrap}>
+                    {trendingPhrases.map((p) => (
+                      <TouchableOpacity
+                        key={p.phrase}
+                        onPress={() => {
+                          if (p.category) setSelectedTag(p.category);
+                          navigateTab('feed');
+                        }}
+                        style={styles.phraseChip}
+                      >
+                        <Text style={styles.phraseChipText}>
+                          {p.phrase} ({p.count})
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
+            </>
+          )}
+        </ScrollView>
+      )}
+
+      {/* ===================================================================
+          SCREEN 4: 🎮 PLAY & WIN ₦1,000 TRIVIA ARENA
+         =================================================================== */}
+      {activeTab === 'game' && (
+        <ScrollView contentContainerStyle={styles.inboxContainer}>
+          <View style={styles.gameHeroBanner}>
+            <View style={styles.gameHeroTopRow}>
+              <Text style={styles.gameKicker}>HARDCORE TRIVIA • 10S / QUESTION</Text>
+              <View style={styles.playsBadge}>
+                <Text style={styles.playsBadgeText}>
+                  {playsRemaining}/{GAME_MAX_PLAYS_PER_DAY} PLAYS LEFT TODAY
+                </Text>
+              </View>
+            </View>
+            <Text style={styles.gameHeroTitle}>🎮 Win ₦1,000 Per Victory</Text>
+            <Text style={styles.gameHeroSub}>
+              5 difficult questions • Options A–D • Max 2 plays/day per phone IP.
+            </Text>
+          </View>
+
+          {/* ACTIVE QUIZ VIEW */}
+          {activeMatch ? (
+            <View style={styles.quizCard}>
+              <View style={styles.quizTopRow}>
+                <Text style={styles.quizProgressText}>
+                  QUESTION {qIndex + 1} / {activeMatch.questions.length}
+                </Text>
+                <View
+                  style={[
+                    styles.timerBadge,
+                    qTimer <= 3 && { backgroundColor: COLORS.accentPink },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.timerBadgeText,
+                      qTimer <= 3 && { color: '#FFFFFF' },
+                    ]}
+                  >
+                    ⏱ {qTimer}s
+                  </Text>
+                </View>
+              </View>
+
+              <Text style={styles.quizTopicPill}>
+                {activeMatch.questions[qIndex]?.topic}
+              </Text>
+              <Text style={styles.quizPrompt}>
+                {activeMatch.questions[qIndex]?.prompt}
+              </Text>
+
+              <View style={{ gap: 10, marginTop: 12 }}>
+                {activeMatch.questions[qIndex]?.options.map((opt, idx) => {
+                  const letter = ['A', 'B', 'C', 'D'][idx];
+                  return (
+                    <TouchableOpacity
+                      key={letter}
+                      onPress={() => handleSelectAnswer(idx)}
+                      style={styles.quizOptionBtn}
+                    >
+                      <View style={styles.quizOptionLetter}>
+                        <Text style={styles.quizOptionLetterText}>{letter}</Text>
+                      </View>
+                      <Text style={styles.quizOptionText}>{opt}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          ) : (
+            <>
+              {/* RESULT CARD */}
+              {gameResult && (
+                <View
+                  style={[
+                    styles.resultCard,
+                    gameResult.wonPrize && { borderColor: COLORS.accentLime },
+                  ]}
+                >
+                  <Text style={styles.resultTitle}>
+                    {gameResult.wonPrize
+                      ? '🏆 WINNER — ₦1,000 UNLOCKED!'
+                      : gameResult.waitingForOpponent
+                      ? '⏳ 1v1 SCORE SUBMITTED'
+                      : 'GAME OVER'}
+                  </Text>
+                  <Text style={styles.resultMeta}>
+                    Score: {gameResult.score}/{gameResult.totalQuestions} • Time:{' '}
+                    {(gameResult.totalTimeMs / 1000).toFixed(1)}s
+                  </Text>
+                  <Text style={styles.resultBody}>{gameResult.outcomeMessage}</Text>
+
+                  {gameResult.waitingForOpponent && (
+                    <TouchableOpacity
+                      onPress={handleCheckOpponent}
+                      style={[styles.gameActionBtn, { backgroundColor: COLORS.accentYellow, marginTop: 10 }]}
+                    >
+                      <Text style={styles.gameActionBtnDarkText}>
+                        🔄 CHECK OPPONENT RESULT ({gameResult.inviteCode})
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {gameResult.wonPrize && gameResult.winningCode && (
+                    <View style={styles.winnerClaimBox}>
+                      <Text style={styles.winningCodeLabel}>
+                        EXACT ADMIN VERIFICATION CODE:
+                      </Text>
+                      <TouchableOpacity
+                        onPress={async () => {
+                          await Clipboard.setStringAsync(gameResult.winningCode!);
+                          showBanner('Copied!', `Code ${gameResult.winningCode} copied.`, 'lime');
+                        }}
+                        style={styles.winningCodePill}
+                      >
+                        <Text style={styles.winningCodeText}>
+                          {gameResult.winningCode} (TAP TO COPY)
+                        </Text>
+                      </TouchableOpacity>
+                      <Text style={styles.claimSubtext}>
+                        Send this code + your bank account number to Admin for ₦1,000 transfer:
+                      </Text>
+                      <View style={styles.claimContactRow}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            const msg = `Hi Admin! I won ₦1,000 on emous Trivia.\nHandle: @${currentHandle}\nWinning Code: ${gameResult.winningCode}\nScore: ${gameResult.score}/5 in ${(gameResult.totalTimeMs / 1000).toFixed(1)}s\nBank Account:`;
+                            Linking.openURL(
+                              `https://wa.me/${GAME_ADMIN_WHATSAPP.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`
+                            );
+                          }}
+                          style={[styles.claimContactBtn, { backgroundColor: COLORS.accentLime }]}
+                        >
+                          <Text style={styles.gameActionBtnDarkText}>💬 WHATSAPP ADMIN</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => {
+                            const subj = `emous ₦1,000 Winner Claim - ${gameResult.winningCode}`;
+                            const body = `Handle: @${currentHandle}\nWinning Code: ${gameResult.winningCode}\nScore: ${gameResult.score}/5\nBank Name:\nAccount Number:\nAccount Name:`;
+                            Linking.openURL(
+                              `mailto:${GAME_ADMIN_EMAIL}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`
+                            );
+                          }}
+                          style={[styles.claimContactBtn, { backgroundColor: '#FFFFFF' }]}
+                        >
+                          <Text style={styles.gameActionBtnDarkText}>✉️ EMAIL ADMIN</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* TOPIC SELECTOR */}
+              <Text style={styles.sectionHeaderTitle}>🎯 CHOOSE TOPIC</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginBottom: 14 }}
+              >
+                {GAME_TOPICS.map((t) => (
+                  <TouchableOpacity
+                    key={t}
+                    onPress={() => setGameTopic(t)}
+                    style={[
+                      styles.tagFilterPill,
+                      gameTopic === t && { backgroundColor: COLORS.accentLime },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.tagFilterText,
+                        gameTopic === t && { color: '#0D0D11' },
+                      ]}
+                    >
+                      {t}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* MODE 1: VS SYSTEM */}
+              <View style={styles.gameModeCard}>
+                <Text style={styles.gameModeTitle}>🤖 VS SYSTEM (HARDEST)</Text>
+                <Text style={styles.gameModeDesc}>
+                  Answer all 5/5 difficult questions correctly (10s each) to win ₦1,000.
+                </Text>
+                <TouchableOpacity
+                  disabled={loadingGame || playsRemaining <= 0}
+                  onPress={() => handleStartGame('vs_system', 'create')}
+                  style={[
+                    styles.gameActionBtn,
+                    { backgroundColor: COLORS.accentPink },
+                    (loadingGame || playsRemaining <= 0) && { opacity: 0.5 },
+                  ]}
+                >
+                  <Text style={styles.gameActionBtnLightText}>
+                    {playsRemaining <= 0
+                      ? 'DAILY LIMIT REACHED (2/2)'
+                      : 'START VS SYSTEM 🚀'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              {/* MODE 2: 1V1 VS ANOTHER USER */}
+              <View style={styles.gameModeCard}>
+                <Text style={styles.gameModeTitle}>⚔️ 1v1 VS ANOTHER USER</Text>
+                <Text style={styles.gameModeDesc}>
+                  Beat your opponent’s score (or faster time on tie) AND score ≥60% (3/5+) to win ₦1,000.
+                </Text>
+
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <TouchableOpacity
+                    disabled={loadingGame || playsRemaining <= 0}
+                    onPress={() => handleStartGame('vs_player', 'automatch')}
+                    style={[
+                      styles.gameActionBtn,
+                      { flex: 1, backgroundColor: COLORS.accentLime },
+                      (loadingGame || playsRemaining <= 0) && { opacity: 0.5 },
+                    ]}
+                  >
+                    <Text style={styles.gameActionBtnDarkText}>⚡ AUTO-MATCH</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    disabled={loadingGame || playsRemaining <= 0}
+                    onPress={() => handleStartGame('vs_player', 'create')}
+                    style={[
+                      styles.gameActionBtn,
+                      { flex: 1, backgroundColor: COLORS.accentYellow },
+                      (loadingGame || playsRemaining <= 0) && { opacity: 0.5 },
+                    ]}
+                  >
+                    <Text style={styles.gameActionBtnDarkText}>🔗 INVITE CODE</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.joinCodeRow}>
+                  <TextInput
+                    value={joinCodeInput}
+                    onChangeText={setJoinCodeInput}
+                    placeholder="Enter code (e.g. PLAY-7K9P)"
+                    placeholderTextColor="#888"
+                    autoCapitalize="characters"
+                    style={styles.joinCodeInput}
+                  />
+                  <TouchableOpacity
+                    disabled={loadingGame || playsRemaining <= 0 || !joinCodeInput.trim()}
+                    onPress={() =>
+                      handleStartGame('vs_player', 'join', joinCodeInput.trim())
+                    }
+                    style={[
+                      styles.joinCodeBtn,
+                      (!joinCodeInput.trim() || playsRemaining <= 0) && { opacity: 0.5 },
+                    ]}
+                  >
+                    <Text style={styles.gameActionBtnLightText}>JOIN</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {openLobby.length > 0 && (
+                  <View style={{ marginTop: 12, gap: 6 }}>
+                    <Text style={styles.lobbyHeaderText}>
+                      OPEN 1v1 LOBBY ({openLobby.length} WAITING):
+                    </Text>
+                    {openLobby.map((m) => (
+                      <TouchableOpacity
+                        key={m.matchId}
+                        disabled={playsRemaining <= 0}
+                        onPress={() =>
+                          handleStartGame('vs_player', 'join', m.inviteCode)
+                        }
+                        style={styles.lobbyRow}
+                      >
+                        <Text style={styles.lobbyRowText}>
+                          ⚔️ @{m.hostHandle} • {m.topic}
+                        </Text>
+                        <Text style={styles.lobbyJoinPill}>CHALLENGE</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                )}
+              </View>
+
+              {/* PUBLIC RANKED LEADERBOARD */}
+              <Text style={[styles.sectionHeaderTitle, { marginTop: 16 }]}>
+                🏅 RANKED LEADERBOARD (SCORE & FASTEST TIME)
+              </Text>
+              <View style={styles.leaderboardBox}>
+                {leaderboard.length === 0 ? (
+                  <Text style={styles.emptySubtitle}>
+                    No rounds completed yet. Be #1 on the board!
+                  </Text>
+                ) : (
+                  leaderboard.map((row) => (
+                    <View key={`${row.rank}-${row.createdAt}-${row.handle}`} style={styles.leaderRow}>
+                      <Text style={styles.leaderRank}>#{row.rank}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.leaderHandle}>
+                          @{row.handle} {row.wonPrize ? '🏆' : ''}
+                        </Text>
+                        <Text style={styles.leaderMeta}>
+                          {row.topic} • {row.mode === 'vs_system' ? 'Vs System' : '1v1'}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: 'flex-end' }}>
+                        <Text style={styles.leaderScore}>
+                          {row.score}/{row.totalQuestions}
+                        </Text>
+                        <Text style={styles.leaderTime}>
+                          {(row.totalTimeMs / 1000).toFixed(1)}s
+                        </Text>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </View>
+            </>
+          )}
+        </ScrollView>
+      )}
+
+      {/* ===================================================================
+          NATIVE BOTTOM NAVIGATION BAR (FEED | TRENDS | PLAY | INBOX | + DROP)
+         =================================================================== */}
+      <View style={styles.bottomNavBar}>
         <TouchableOpacity
-          onPress={() => setActiveTab(activeTab === 'inbox' ? 'feed' : 'inbox')}
+          onPress={() => navigateTab('feed')}
           style={[
-            styles.inboxFabButton,
-            activeTab === 'inbox' && { backgroundColor: '#FFFFFF' },
+            styles.bottomNavItem,
+            activeTab === 'feed' && styles.bottomNavItemActivePink,
           ]}
         >
-          <Text style={styles.inboxFabText}>
-            {activeTab === 'inbox'
-              ? '🔥 FEED'
-              : `🤫 INBOX${unreadCount > 0 ? ` (${unreadCount})` : ''}`}
+          <Text style={styles.bottomNavIcon}>🔥</Text>
+          <Text
+            style={[
+              styles.bottomNavLabel,
+              activeTab === 'feed' && { color: '#FFFFFF' },
+            ]}
+          >
+            Feed
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => navigateTab('trending')}
+          style={[
+            styles.bottomNavItem,
+            activeTab === 'trending' && styles.bottomNavItemActiveYellow,
+          ]}
+        >
+          <Text style={styles.bottomNavIcon}>📈</Text>
+          <Text
+            style={[
+              styles.bottomNavLabel,
+              activeTab === 'trending' && { color: '#0D0D11' },
+            ]}
+          >
+            Trends
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => navigateTab('game')}
+          style={[
+            styles.bottomNavItem,
+            activeTab === 'game' && styles.bottomNavItemActiveLime,
+          ]}
+        >
+          <Text style={styles.bottomNavIcon}>🎮</Text>
+          <Text
+            style={[
+              styles.bottomNavLabel,
+              activeTab === 'game' && { color: '#0D0D11' },
+            ]}
+          >
+            Play ₦1k
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => navigateTab('inbox')}
+          style={[
+            styles.bottomNavItem,
+            activeTab === 'inbox' && styles.bottomNavItemActiveLime,
+          ]}
+        >
+          <Text style={styles.bottomNavIcon}>🤫</Text>
+          <Text
+            style={[
+              styles.bottomNavLabel,
+              activeTab === 'inbox' && { color: '#0D0D11' },
+            ]}
+          >
+            Inbox{unreadCount > 0 ? ` (${unreadCount})` : ''}
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => setComposerVisible(true)}
-          style={styles.fabButton}
+          style={[styles.bottomNavItem, styles.bottomNavDropBtn]}
         >
-          <Text style={styles.fabButtonText}>+ DROP CARD</Text>
+          <Text style={styles.bottomNavIcon}>➕</Text>
+          <Text style={[styles.bottomNavLabel, { color: '#FFFFFF' }]}>Drop</Text>
         </TouchableOpacity>
       </View>
 
@@ -1805,5 +2529,456 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontWeight: '900',
     fontSize: 14,
+  },
+  headerBackBtn: {
+    backgroundColor: COLORS.bgSurface,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: COLORS.accentLime,
+    marginRight: 6,
+  },
+  headerBackText: {
+    color: COLORS.accentLime,
+    fontWeight: '900',
+    fontSize: 12,
+  },
+  bottomNavBar: {
+    flexDirection: 'row',
+    backgroundColor: '#121218',
+    borderTopWidth: 3,
+    borderTopColor: '#000',
+    paddingHorizontal: 6,
+    paddingTop: 8,
+    paddingBottom: Platform.OS === 'ios' ? 18 : 10,
+    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  bottomNavItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  bottomNavItemActivePink: {
+    backgroundColor: COLORS.accentPink,
+    borderColor: '#000',
+  },
+  bottomNavItemActiveYellow: {
+    backgroundColor: COLORS.accentYellow,
+    borderColor: '#000',
+  },
+  bottomNavItemActiveLime: {
+    backgroundColor: COLORS.accentLime,
+    borderColor: '#000',
+  },
+  bottomNavDropBtn: {
+    backgroundColor: COLORS.accentPink,
+    borderColor: '#000',
+  },
+  bottomNavIcon: {
+    fontSize: 16,
+    marginBottom: 2,
+  },
+  bottomNavLabel: {
+    color: '#D4D4D8',
+    fontWeight: '900',
+    fontSize: 10,
+  },
+  trendingBanner: {
+    backgroundColor: COLORS.accentYellow,
+    borderRadius: 24,
+    padding: 18,
+    borderWidth: 3,
+    borderColor: '#000',
+    marginBottom: 18,
+  },
+  periodRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  periodPill: {
+    backgroundColor: '#0D0D11',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: '#000',
+  },
+  periodPillText: {
+    color: '#FFF',
+    fontWeight: '900',
+    fontSize: 11,
+  },
+  trendGrid: {
+    gap: 10,
+  },
+  trendTagCard: {
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 2,
+    borderColor: '#000',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  trendTagTitle: {
+    color: COLORS.accentLime,
+    fontWeight: '900',
+    fontSize: 16,
+  },
+  trendTagMeta: {
+    color: '#D4D4D8',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  phraseWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  phraseChip: {
+    backgroundColor: '#1F1F29',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: '#000',
+  },
+  phraseChipText: {
+    color: COLORS.accentYellow,
+    fontWeight: '800',
+    fontSize: 12,
+  },
+  gameHeroBanner: {
+    backgroundColor: COLORS.accentLime,
+    borderRadius: 24,
+    padding: 16,
+    borderWidth: 3,
+    borderColor: '#000',
+    marginBottom: 16,
+  },
+  gameHeroTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 6,
+  },
+  gameKicker: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 10,
+  },
+  playsBadge: {
+    backgroundColor: '#0D0D11',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  playsBadgeText: {
+    color: COLORS.accentYellow,
+    fontWeight: '900',
+    fontSize: 10,
+  },
+  gameHeroTitle: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 22,
+  },
+  gameHeroSub: {
+    color: '#181820',
+    fontWeight: '700',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  quizCard: {
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: 24,
+    padding: 18,
+    borderWidth: 3,
+    borderColor: COLORS.accentLime,
+    marginBottom: 20,
+  },
+  quizTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  quizProgressText: {
+    color: COLORS.accentLime,
+    fontWeight: '900',
+    fontSize: 12,
+  },
+  timerBadge: {
+    backgroundColor: COLORS.accentYellow,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: '#000',
+  },
+  timerBadgeText: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 13,
+  },
+  quizTopicPill: {
+    color: COLORS.accentPink,
+    fontWeight: '900',
+    fontSize: 11,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+  },
+  quizPrompt: {
+    color: '#FFFFFF',
+    fontWeight: '900',
+    fontSize: 17,
+    lineHeight: 24,
+  },
+  quizOptionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#0D0D11',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 2,
+    borderColor: '#27272A',
+  },
+  quizOptionLetter: {
+    width: 30,
+    height: 30,
+    borderRadius: 999,
+    backgroundColor: COLORS.accentYellow,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quizOptionLetterText: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 13,
+  },
+  quizOptionText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 14,
+    flex: 1,
+  },
+  resultCard: {
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 3,
+    borderColor: COLORS.accentPink,
+    marginBottom: 16,
+  },
+  resultTitle: {
+    color: COLORS.accentYellow,
+    fontWeight: '900',
+    fontSize: 17,
+    marginBottom: 4,
+  },
+  resultMeta: {
+    color: COLORS.accentLime,
+    fontWeight: '800',
+    fontSize: 12,
+    marginBottom: 6,
+  },
+  resultBody: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  winnerClaimBox: {
+    marginTop: 12,
+    backgroundColor: '#0D0D11',
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 2,
+    borderColor: COLORS.accentLime,
+    gap: 8,
+  },
+  winningCodeLabel: {
+    color: COLORS.accentYellow,
+    fontWeight: '900',
+    fontSize: 10,
+  },
+  winningCodePill: {
+    backgroundColor: COLORS.accentPink,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  winningCodeText: {
+    color: '#FFFFFF',
+    fontWeight: '900',
+    fontSize: 15,
+  },
+  claimSubtext: {
+    color: '#D4D4D8',
+    fontWeight: '700',
+    fontSize: 11,
+  },
+  claimContactRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  claimContactBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#000',
+    alignItems: 'center',
+  },
+  gameModeCard: {
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: 22,
+    padding: 16,
+    borderWidth: 3,
+    borderColor: '#000',
+    marginBottom: 14,
+  },
+  gameModeTitle: {
+    color: COLORS.accentYellow,
+    fontWeight: '900',
+    fontSize: 15,
+    marginBottom: 4,
+  },
+  gameModeDesc: {
+    color: '#D4D4D8',
+    fontWeight: '700',
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 10,
+  },
+  gameActionBtn: {
+    paddingVertical: 13,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 2,
+    borderColor: '#000',
+    alignItems: 'center',
+  },
+  gameActionBtnLightText: {
+    color: '#FFFFFF',
+    fontWeight: '900',
+    fontSize: 12,
+  },
+  gameActionBtnDarkText: {
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 12,
+  },
+  joinCodeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  joinCodeInput: {
+    flex: 1,
+    backgroundColor: '#0D0D11',
+    color: '#FFF',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 2,
+    borderColor: '#27272A',
+    fontWeight: '800',
+    fontSize: 13,
+  },
+  joinCodeBtn: {
+    backgroundColor: COLORS.accentPink,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#000',
+    justifyContent: 'center',
+  },
+  lobbyHeaderText: {
+    color: COLORS.accentLime,
+    fontWeight: '900',
+    fontSize: 11,
+  },
+  lobbyRow: {
+    backgroundColor: '#0D0D11',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 2,
+    borderColor: '#27272A',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  lobbyRowText: {
+    color: '#FFF',
+    fontWeight: '800',
+    fontSize: 12,
+  },
+  lobbyJoinPill: {
+    backgroundColor: COLORS.accentYellow,
+    color: '#0D0D11',
+    fontWeight: '900',
+    fontSize: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  leaderboardBox: {
+    backgroundColor: COLORS.bgSurface,
+    borderRadius: 22,
+    padding: 12,
+    borderWidth: 3,
+    borderColor: '#000',
+    gap: 8,
+  },
+  leaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#0D0D11',
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#27272A',
+  },
+  leaderRank: {
+    color: COLORS.accentYellow,
+    fontWeight: '900',
+    fontSize: 14,
+    width: 30,
+  },
+  leaderHandle: {
+    color: '#FFF',
+    fontWeight: '900',
+    fontSize: 13,
+  },
+  leaderMeta: {
+    color: '#A1A1AA',
+    fontWeight: '700',
+    fontSize: 11,
+  },
+  leaderScore: {
+    color: COLORS.accentLime,
+    fontWeight: '900',
+    fontSize: 14,
+  },
+  leaderTime: {
+    color: COLORS.accentPink,
+    fontWeight: '800',
+    fontSize: 11,
   },
 });

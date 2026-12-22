@@ -1011,3 +1011,76 @@ export interface AnalyticsSummaryDTO {
     uniqueDevices: number;
   }[];
 }
+
+// ============================================================================
+// ₦1,000 TRIVIA GAME ENGINE TYPES & CONSTANTS
+// ============================================================================
+
+export const GAME_REWARD_NAIRA = 1000;
+export const GAME_MAX_PLAYS_PER_DAY = 2;
+export const GAME_QUESTIONS_PER_ROUND = 5;
+export const GAME_SECONDS_PER_QUESTION = 10;
+export const GAME_PLAYER_PASS_MIN_SCORE = 3; // 60% of 5
+export const GAME_SYSTEM_PASS_MIN_SCORE = 5; // 100% (5/5) vs System
+export const GAME_ADMIN_WHATSAPP = '+2348083792208';
+export const GAME_ADMIN_EMAIL = 'stanleyamaziro@gmail.com';
+
+export const GAME_TOPICS = [
+  'Mixed Hardcore',
+  'Nigeria & Africa',
+  'Tech & Crypto',
+  'Science & Logic',
+  'World & Politics',
+  'Sports & Pop Culture',
+] as const;
+
+export type GameTopic = (typeof GAME_TOPICS)[number];
+export type GameMode = 'vs_system' | 'vs_player';
+
+export interface GameQuestionPublicDTO {
+  id: string;
+  topic: GameTopic;
+  prompt: string;
+  options: [string, string, string, string]; // A, B, C, D
+}
+
+export interface GameLeaderboardEntryDTO {
+  rank: number;
+  handle: string;
+  mode: GameMode;
+  topic: string;
+  score: number;
+  totalQuestions: number;
+  totalTimeMs: number;
+  wonPrize: boolean;
+  createdAt: string;
+}
+
+export interface GameLobbyMatchDTO {
+  matchId: string;
+  inviteCode: string;
+  hostHandle: string;
+  topic: GameTopic;
+  createdAt: string;
+}
+
+export interface GameWinnerDTO {
+  _id: string;
+  winningCode: string;
+  handle: string;
+  mode: GameMode;
+  topic: string;
+  score: number;
+  totalQuestions: number;
+  totalTimeMs: number;
+  rewardNaira: number;
+  ipHash: string;
+  deviceId: string;
+  bankName?: string;
+  accountNumber?: string;
+  accountName?: string;
+  contactPhone?: string;
+  status: 'pending' | 'paid' | 'rejected';
+  paidAt?: string;
+  createdAt: string;
+}

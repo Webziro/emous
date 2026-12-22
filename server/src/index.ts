@@ -10,6 +10,7 @@ import { inboxRouter } from './routes/inbox';
 import { backgroundsRouter } from './routes/backgrounds';
 import { analyticsRouter } from './routes/analytics';
 import { loyaltyRouter } from './routes/loyalty';
+import { gameRouter } from './routes/game';
 import { securityMiddleware } from './safety';
 import { BRAND } from '../../shared';
 
@@ -62,6 +63,7 @@ export function createApp() {
   app.use('/api/v1/backgrounds', backgroundsRouter);
   app.use('/api/v1/analytics', analyticsRouter);
   app.use('/api/v1/loyalty', loyaltyRouter);
+  app.use('/api/v1/game', gameRouter);
 
   // Serve Instant Web UI (/, /ask/:handle) directly from the unified server
   app.use(express.static(publicDir));
