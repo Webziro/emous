@@ -1206,6 +1206,8 @@ export default function EmousHomeApp() {
         const combinedPosts = [...data.posts];
         for (const lp of localCreatedPosts) {
           if (!lp || !lp._id || lp.isHidden) continue;
+          // Only keep/sync true unsynced offline drafts (local-*); never resurrect server posts deleted by Admin
+          if (!String(lp._id).startsWith('local-')) continue;
           const normalizedContent = (lp.content || '').trim().toLowerCase();
           if (serverIds.has(lp._id) || serverContents.has(normalizedContent)) {
             continue;

@@ -1118,19 +1118,24 @@ postsRouter.delete('/admin/:id', async (req: Request, res: Response) => {
   try {
     const postId = req.params.id;
     if (isUsingMongo()) {
-      const deleted = await PostModel.findByIdAndDelete(postId);
-      if (!deleted) {
+      const updated = await PostModel.findByIdAndUpdate(
+        postId,
+        { $set: { isHidden: true } },
+        { new: true }
+      );
+      if (!updated) {
         return res.status(404).json({ error: 'Post not found.' });
       }
       return res.json({ deleted: true, _id: postId });
     }
 
     reloadLocalStoreFromDiskIfNeeded();
-    const prevLen = localStore.posts.length;
-    localStore.posts = localStore.posts.filter((p) => p._id !== postId);
-    if (localStore.posts.length === prevLen) {
+    const post = localStore.posts.find((p) => p._id === postId);
+    if (!post) {
       return res.status(404).json({ error: 'Post not found.' });
     }
+    post.isHidden = true;
+    post.updatedAt = new Date().toISOString();
     saveLocalStore();
     return res.json({ deleted: true, _id: postId });
   } catch (err) {
