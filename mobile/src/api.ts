@@ -341,8 +341,10 @@ export async function fetchMobileGameStatus(testerKey?: string): Promise<{
   const deviceId = getMobileDeviceId();
   const headers: Record<string, string> = { 'x-device-id': deviceId };
   if (testerKey) headers['x-tester-key'] = testerKey;
+  const qs = new URLSearchParams({ deviceId });
+  if (testerKey) qs.set('testerKey', testerKey);
   const res = await fetchWithTimeout(
-    `${API_BASE_URL}/game/status?deviceId=${encodeURIComponent(deviceId)}`,
+    `${API_BASE_URL}/game/status?${qs.toString()}`,
     { headers },
     20000
   );

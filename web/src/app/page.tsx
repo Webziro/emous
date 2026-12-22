@@ -88,6 +88,15 @@ import {
   voteOnPostPoll,
 } from '@/lib/api-bundle';
 
+function isLiveNewsPost(post?: PostDTO | null): boolean {
+  if (!post) return false;
+  const h = (post.authorHandle || '').toLowerCase();
+  return (
+    ['naijawire', 'africawire', 'techradar', 'sportpulse'].includes(h) ||
+    Boolean(post.content?.startsWith('📰 '))
+  );
+}
+
 function formatRelativeTime(iso: string): string {
   const diffSec = Math.max(
     1,
@@ -695,7 +704,30 @@ export default function EmousHomeApp() {
 
   // Active Notification Bell & Auto-Refresh State
   const [isNotifOpen, setIsNotifOpen] = useState(false);
-  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const saved = localStorage.getItem('emous_bell_sound_v1');
+    return saved === null ? true : saved === 'true';
+  });
+  const toggleBellSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('emous_bell_sound_v1', String(next));
+      }
+      if (next) {
+        triggerDeviceVibration([180, 60, 220]);
+        triggerBellRingAndVibrate(true);
+        if (
+          typeof Notification !== 'undefined' &&
+          Notification.permission === 'default'
+        ) {
+          Notification.requestPermission().catch(() => {});
+        }
+      }
+      return next;
+    });
+  }, []);
   const [isBellRinging, setIsBellRinging] = useState(false);
   const [notifications, setNotifications] = useState<ActivityNotification[]>(
     []
@@ -963,8 +995,9 @@ export default function EmousHomeApp() {
       setIsTesterUnlocked(Boolean(data.isTester));
       setLeaderboard(data.leaderboard || []);
       setOpenLobby(data.lobby || []);
+      return Boolean(data.isTester);
     } catch {
-      // Non-fatal
+      return false;
     }
   }, [testerKey]);
 
@@ -1225,13 +1258,14 @@ export default function EmousHomeApp() {
             : post;
         });
 
-        // Ring & vibrate if a new post arrived in the feed during background auto-refresh
+        // Ring & vibrate if a new anonymous confession (NOT RSS news) arrived during background auto-refresh
         const newestId = merged[0]?._id || null;
         if (
           silent &&
           prevFeedTopIdRef.current &&
           newestId &&
-          newestId !== prevFeedTopIdRef.current
+          newestId !== prevFeedTopIdRef.current &&
+          !isLiveNewsPost(merged[0])
         ) {
           fireBellAlert('🔔 New anonymous confession just dropped on the feed!');
         }
@@ -1837,8 +1871,24 @@ export default function EmousHomeApp() {
               </div>
             </div>
 
-            {/* Active Notification Bell Icon Button (Rings & Vibrates on new message) */}
-            <div className="relative shrink-0">
+            {/* Direct 1-Tap Notification Sound Toggle + Active Notification Bell */}
+            <div className="relative shrink-0 flex items-center gap-1">
+              <button
+                onClick={toggleBellSound}
+                className={`p-1.5 sm:p-2 rounded-xl flyer-btn inline-flex items-center justify-center ${
+                  soundEnabled
+                    ? 'bg-emous-surface text-emous-lime hover:bg-neutral-800'
+                    : 'bg-emous-surface text-neutral-400 hover:bg-neutral-800'
+                }`}
+                title={soundEnabled ? 'Bell Sound: ON (Tap to mute)' : 'Bell Sound: OFF (Tap to unmute)'}
+              >
+                {soundEnabled ? (
+                  <Volume2 className="w-4 h-4 sm:w-5 sm:h-5" />
+                ) : (
+                  <VolumeX className="w-4 h-4 sm:w-5 sm:h-5" />
+                )}
+              </button>
+
               <button
                 onClick={() => {
                   getUnlockedAudioContext();
@@ -1948,20 +1998,7 @@ export default function EmousHomeApp() {
 
               <div className="flex items-center gap-1.5">
                 <button
-                  onClick={() => {
-                    const nextState = !soundEnabled;
-                    setSoundEnabled(nextState);
-                    if (nextState) {
-                      triggerDeviceVibration([180, 60, 220]);
-                      triggerBellRingAndVibrate(true);
-                      if (
-                        typeof Notification !== 'undefined' &&
-                        Notification.permission === 'default'
-                      ) {
-                        Notification.requestPermission().catch(() => {});
-                      }
-                    }
-                  }}
+                  onClick={toggleBellSound}
                   className="bg-black text-xs px-2.5 py-1 rounded-lg border border-white/20 inline-flex items-center gap-1 font-bold"
                   title="Toggle notification ring & vibration"
                 >
@@ -2211,16 +2248,24 @@ export default function EmousHomeApp() {
                     style={cardStyle}
                     className="rounded-2xl sm:rounded-3xl p-4 sm:p-6 flyer-card flex flex-col justify-between min-h-[215px] sm:min-h-[250px] relative overflow-hidden group transition-transform hover:-translate-y-0.5"
                   >
-                    {/* Top Row: Anonymous Handle Pill + Electric Yellow Timestamp */}
+                    {/* Top Row: Live News Badge OR Anonymous Handle Pill + Location */}
                     <div className="flex items-center justify-between gap-1.5 min-w-0 z-10">
-                      <Link
-                        href={`/ask/${post.authorHandle}`}
-                        className="bg-black/85 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3 py-1 rounded-full border-2 border-black inline-flex items-center gap-1 hover:bg-emous-pink transition-colors truncate max-w-[55%]"
-                      >
-                        <span className="truncate">
-                          🎭 @{post.authorHandle}
+                      {isLiveNewsPost(post) ? (
+                        <span className="bg-black/90 text-emous-yellow text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3 py-1 rounded-full border-2 border-black inline-flex items-center gap-1 truncate max-w-[55%]">
+                          <span className="truncate">
+                            📰 LIVE NEWS • {post.authorHandle}
+                          </span>
                         </span>
-                      </Link>
+                      ) : (
+                        <Link
+                          href={`/ask/${post.authorHandle}`}
+                          className="bg-black/85 text-white text-[11px] sm:text-xs font-extrabold px-2.5 sm:px-3 py-1 rounded-full border-2 border-black inline-flex items-center gap-1 hover:bg-emous-pink transition-colors truncate max-w-[55%]"
+                        >
+                          <span className="truncate">
+                            🎭 @{post.authorHandle}
+                          </span>
+                        </Link>
+                      )}
 
                       <div className="flex items-center gap-1 shrink-0">
                         {(post.distanceMiles !== undefined ||
@@ -2567,15 +2612,20 @@ export default function EmousHomeApp() {
                 />
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     if (!testerInput.trim()) return;
                     const k = testerInput.trim();
                     setTesterKey(k);
                     if (typeof window !== 'undefined') {
                       sessionStorage.setItem('emous_tester_key', k);
                     }
-                    loadWebGameStatus(k);
+                    const ok = await loadWebGameStatus(k);
                     setShowHiddenTesterInput(false);
+                    showToast(
+                      ok
+                        ? '♾️ Unlimited Tester Mode Unlocked!'
+                        : '❌ Invalid tester passcode.'
+                    );
                   }}
                   className="bg-black text-emous-yellow font-display font-extrabold text-[11px] px-3 py-1.5 rounded-xl uppercase"
                 >
@@ -2769,11 +2819,13 @@ export default function EmousHomeApp() {
                     Answer all 5/5 difficult questions correctly (10s each) to win ₦1,000.
                   </p>
                   <button
-                    disabled={loadingGame || playsRemaining <= 0}
+                    disabled={loadingGame || (!isTesterUnlocked && playsRemaining <= 0)}
                     onClick={() => handleStartWebGame('vs_system', 'create')}
                     className="w-full bg-emous-pink text-white font-display font-extrabold text-xs py-3 rounded-xl flyer-btn uppercase disabled:opacity-50"
                   >
-                    {playsRemaining <= 0 ? 'Daily Limit Reached (2/2)' : 'Start Vs System 🚀'}
+                    {!isTesterUnlocked && playsRemaining <= 0
+                      ? 'Daily Limit Reached (2/2)'
+                      : 'Start Vs System 🚀'}
                   </button>
                 </div>
 
@@ -2786,14 +2838,14 @@ export default function EmousHomeApp() {
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
-                      disabled={loadingGame || playsRemaining <= 0}
+                      disabled={loadingGame || (!isTesterUnlocked && playsRemaining <= 0)}
                       onClick={() => handleStartWebGame('vs_player', 'automatch')}
                       className="bg-emous-lime text-black font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn uppercase disabled:opacity-50"
                     >
                       ⚡ Auto-Match
                     </button>
                     <button
-                      disabled={loadingGame || playsRemaining <= 0}
+                      disabled={loadingGame || (!isTesterUnlocked && playsRemaining <= 0)}
                       onClick={() => handleStartWebGame('vs_player', 'create')}
                       className="bg-emous-yellow text-black font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn uppercase disabled:opacity-50"
                     >
@@ -2809,7 +2861,11 @@ export default function EmousHomeApp() {
                       className="flex-1 bg-black/80 text-white text-xs font-bold px-3 py-2 rounded-xl border border-white/15 uppercase"
                     />
                     <button
-                      disabled={loadingGame || playsRemaining <= 0 || !joinCodeInput.trim()}
+                      disabled={
+                        loadingGame ||
+                        (!isTesterUnlocked && playsRemaining <= 0) ||
+                        !joinCodeInput.trim()
+                      }
                       onClick={() =>
                         handleStartWebGame('vs_player', 'join', joinCodeInput.trim())
                       }

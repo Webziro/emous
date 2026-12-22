@@ -580,8 +580,9 @@ export default function App() {
       setIsTesterUnlocked(Boolean(data.isTester));
       setLeaderboard(data.leaderboard || []);
       setOpenLobby(data.lobby || []);
+      return Boolean(data.isTester);
     } catch {
-      // Non-fatal
+      return false;
     }
   }, [testerKey]);
 
@@ -893,7 +894,11 @@ export default function App() {
                     <View style={styles.cardTopRow}>
                       <View style={styles.authorBadge}>
                         <Text style={styles.authorBadgeText}>
-                          🎭 @{post.authorHandle}
+                          {['naijawire', 'africawire', 'techradar', 'sportpulse'].includes(
+                            (post.authorHandle || '').toLowerCase()
+                          ) || post.content?.startsWith('📰 ')
+                            ? `📰 LIVE NEWS • ${post.authorHandle}`
+                            : `🎭 @${post.authorHandle}`}
                         </Text>
                       </View>
                       <View style={styles.timestampBadge}>
@@ -1407,8 +1412,15 @@ export default function App() {
                     const k = testerInput.trim();
                     setTesterKey(k);
                     await AsyncStorage.setItem('@emous_tester_key', k);
-                    loadGameStatus(k);
+                    const ok = await loadGameStatus(k);
                     setShowHiddenTesterInput(false);
+                    showBanner(
+                      ok ? 'Unlocked ♾️' : 'Invalid Passcode',
+                      ok
+                        ? 'Unlimited tester mode active!'
+                        : 'Passcode did not match.',
+                      ok ? 'lime' : 'pink'
+                    );
                   }}
                   style={{
                     backgroundColor: '#0D0D11',

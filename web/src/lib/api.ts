@@ -1187,8 +1187,10 @@ export async function fetchWebGameStatus(testerKey?: string): Promise<{
   const deviceId = getOrCreateDeviceId();
   const headers: Record<string, string> = { 'x-device-id': deviceId };
   if (testerKey) headers['x-tester-key'] = testerKey;
+  const qs = new URLSearchParams({ deviceId });
+  if (testerKey) qs.set('testerKey', testerKey);
   const res = await fetch(
-    `${API_BASE}/game/status?deviceId=${encodeURIComponent(deviceId)}`,
+    `${API_BASE}/game/status?${qs.toString()}`,
     { headers, cache: 'no-store' }
   );
   const data = await res.json().catch(() => ({}));
