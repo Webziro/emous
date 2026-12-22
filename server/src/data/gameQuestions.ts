@@ -298,21 +298,325 @@ export const HARD_GAME_QUESTIONS: ServerGameQuestion[] = [
     options: ['2', '3', '4', '5'],
     correctIndex: 1,
   },
+  // ======================== EXTRA HARDCORE SET ========================
+  {
+    id: 'ng-9',
+    topic: 'Nigeria & Africa',
+    prompt: 'Which Nigerian state has the largest landmass by square kilometers?',
+    options: ['Borno', 'Niger', 'Taraba', 'Kaduna'],
+    correctIndex: 1,
+  },
+  {
+    id: 'ng-10',
+    topic: 'Nigeria & Africa',
+    prompt: 'In what year was Abuja officially declared Nigeria’s Federal Capital Territory (replacing Lagos)?',
+    options: ['1979', '1986', '1991', '1993'],
+    correctIndex: 2,
+  },
+  {
+    id: 'ng-11',
+    topic: 'Nigeria & Africa',
+    prompt: 'Which river is the longest in Africa after the Nile and the Congo?',
+    options: ['Zambezi River', 'Niger River', 'Orange River', 'Limpopo River'],
+    correctIndex: 1,
+  },
+  {
+    id: 'ng-12',
+    topic: 'Nigeria & Africa',
+    prompt: 'Who composed the music for Nigeria’s "Arise, O Compatriots" national anthem?',
+    options: ['Ben Odiase', 'Lillian Jean Williams', 'Akin Euba', 'Fela Sowande'],
+    correctIndex: 0,
+  },
+  {
+    id: 'ng-13',
+    topic: 'Nigeria & Africa',
+    prompt: 'Which West African empire reached its peak under Mansa Musa in the 14th century?',
+    options: ['Songhai Empire', 'Ghana Empire', 'Mali Empire', 'Kanem-Bornu Empire'],
+    correctIndex: 2,
+  },
+  {
+    id: 'ng-14',
+    topic: 'Nigeria & Africa',
+    prompt: 'Which Nigerian won the Nobel Prize in Literature in 1986?',
+    options: ['Chinua Achebe', 'Wole Soyinka', 'Ben Okri', 'J.P. Clark'],
+    correctIndex: 1,
+  },
+  {
+    id: 'ng-15',
+    topic: 'Nigeria & Africa',
+    prompt: 'Which African lake is the deepest lake on the continent and second deepest in the world?',
+    options: ['Lake Victoria', 'Lake Malawi', 'Lake Tanganyika', 'Lake Turkana'],
+    correctIndex: 2,
+  },
+  {
+    id: 'ng-16',
+    topic: 'Nigeria & Africa',
+    prompt: 'What was the name of the first television station in Africa, launched in Ibadan in 1959?',
+    options: ['NTA', 'WNTV', 'BCOS', 'LTV'],
+    correctIndex: 1,
+  },
+  {
+    id: 'tc-9',
+    topic: 'Tech & Crypto',
+    prompt: 'In Ethereum, what unit equals 10^-18 ETH?',
+    options: ['Gwei', 'Finney', 'Wei', 'Szabo'],
+    correctIndex: 2,
+  },
+  {
+    id: 'tc-10',
+    topic: 'Tech & Crypto',
+    prompt: 'Which data structure operates strictly on a LIFO (Last In, First Out) principle?',
+    options: ['Queue', 'Stack', 'Heap', 'Linked List'],
+    correctIndex: 1,
+  },
+  {
+    id: 'tc-11',
+    topic: 'Tech & Crypto',
+    prompt: 'What does the "C" stand for in the CAP theorem of distributed systems?',
+    options: ['Concurrency', 'Consistency', 'Caching', 'Consensus'],
+    correctIndex: 1,
+  },
+  {
+    id: 'tc-12',
+    topic: 'Tech & Crypto',
+    prompt: 'Which Bitcoin halving interval (in blocks) cuts the block subsidy in half?',
+    options: ['100,000 blocks', '210,000 blocks', '420,000 blocks', '500,000 blocks'],
+    correctIndex: 1,
+  },
+  {
+    id: 'tc-13',
+    topic: 'Tech & Crypto',
+    prompt: 'In SQL, which clause filters grouped rows AFTER aggregation (like COUNT or SUM)?',
+    options: ['WHERE', 'GROUP BY', 'HAVING', 'DISTINCT'],
+    correctIndex: 2,
+  },
+  {
+    id: 'tc-14',
+    topic: 'Tech & Crypto',
+    prompt: 'Who published the original Bitcoin whitepaper in October 2008?',
+    options: ['Hal Finney', 'Nick Szabo', 'Satoshi Nakamoto', 'Vitalik Buterin'],
+    correctIndex: 2,
+  },
+  {
+    id: 'tc-15',
+    topic: 'Tech & Crypto',
+    prompt: 'Which JavaScript array method returns a single accumulated value from left to right?',
+    options: ['map()', 'filter()', 'reduce()', 'flatMap()'],
+    correctIndex: 2,
+  },
+  {
+    id: 'tc-16',
+    topic: 'Tech & Crypto',
+    prompt: 'Which protocol resolves human-readable domain names (like google.com) into IP addresses?',
+    options: ['DHCP', 'DNS', 'ARP', 'BGP'],
+    correctIndex: 1,
+  },
+  {
+    id: 'sl-9',
+    topic: 'Science & Logic',
+    prompt: 'What is the only even prime number?',
+    options: ['0', '2', '4', 'There is none'],
+    correctIndex: 1,
+  },
+  {
+    id: 'sl-10',
+    topic: 'Science & Logic',
+    prompt: 'Which vitamin is synthesized in human skin when exposed to UVB sunlight?',
+    options: ['Vitamin A', 'Vitamin C', 'Vitamin D', 'Vitamin K'],
+    correctIndex: 2,
+  },
+  {
+    id: 'sl-11',
+    topic: 'Science & Logic',
+    prompt: 'What is the approximate speed of sound in dry air at 20°C?',
+    options: ['143 m/s', '343 m/s', '743 m/s', '1,200 m/s'],
+    correctIndex: 1,
+  },
+  {
+    id: 'sl-12',
+    topic: 'Science & Logic',
+    prompt: 'If you overtake the person in 2nd place in a race, what place are you in?',
+    options: ['1st place', '2nd place', '3rd place', '4th place'],
+    correctIndex: 1,
+  },
+  {
+    id: 'sl-13',
+    topic: 'Science & Logic',
+    prompt: 'Which subatomic particle has virtually zero rest mass and travels at the speed of light?',
+    options: ['Proton', 'Neutron', 'Photon', 'Electron'],
+    correctIndex: 2,
+  },
+  {
+    id: 'sl-14',
+    topic: 'Science & Logic',
+    prompt: 'How many bones are in the normal adult human body?',
+    options: ['186', '206', '216', '246'],
+    correctIndex: 1,
+  },
+  {
+    id: 'sl-15',
+    topic: 'Science & Logic',
+    prompt: 'What is the pH value of pure neutral water at 25°C?',
+    options: ['5.5', '7.0', '7.4', '8.2'],
+    correctIndex: 1,
+  },
+  {
+    id: 'sl-16',
+    topic: 'Science & Logic',
+    prompt: 'Which gas makes up roughly 78% of Earth’s atmosphere?',
+    options: ['Oxygen', 'Carbon Dioxide', 'Nitrogen', 'Argon'],
+    correctIndex: 2,
+  },
+  {
+    id: 'wp-9',
+    topic: 'World & Politics',
+    prompt: 'Which is the only country whose national flag is neither rectangular nor square?',
+    options: ['Switzerland', 'Nepal', 'Vatican City', 'Bhutan'],
+    correctIndex: 1,
+  },
+  {
+    id: 'wp-10',
+    topic: 'World & Politics',
+    prompt: 'In what year was the United Nations (UN) officially founded?',
+    options: ['1919', '1945', '1950', '1958'],
+    correctIndex: 1,
+  },
+  {
+    id: 'wp-11',
+    topic: 'World & Politics',
+    prompt: 'Which European country is completely landlocked AND doubly landlocked (Wait: which Asian/European country is doubly landlocked)?',
+    options: ['Austria', 'Liechtenstein', 'Hungary', 'Slovakia'],
+    correctIndex: 1,
+  },
+  {
+    id: 'wp-12',
+    topic: 'World & Politics',
+    prompt: 'Who was the first Secretary-General of the United Nations?',
+    options: ['Dag Hammarskjöld', 'Trygve Lie', 'Kofi Annan', 'U Thant'],
+    correctIndex: 1,
+  },
+  {
+    id: 'wp-13',
+    topic: 'World & Politics',
+    prompt: 'Which ocean is the deepest on Earth (home to the Mariana Trench)?',
+    options: ['Atlantic Ocean', 'Indian Ocean', 'Pacific Ocean', 'Southern Ocean'],
+    correctIndex: 2,
+  },
+  {
+    id: 'wp-14',
+    topic: 'World & Politics',
+    prompt: 'What is the capital city of Australia?',
+    options: ['Sydney', 'Melbourne', 'Canberra', 'Brisbane'],
+    correctIndex: 2,
+  },
+  {
+    id: 'wp-15',
+    topic: 'World & Politics',
+    prompt: 'Which river flows through the most countries in the world (10 countries)?',
+    options: ['Nile River', 'Amazon River', 'Danube River', 'Mekong River'],
+    correctIndex: 2,
+  },
+  {
+    id: 'wp-16',
+    topic: 'World & Politics',
+    prompt: 'Which country gifted the Statue of Liberty to the United States in 1886?',
+    options: ['United Kingdom', 'Spain', 'France', 'Italy'],
+    correctIndex: 2,
+  },
+  {
+    id: 'sp-9',
+    topic: 'Sports & Pop Culture',
+    prompt: 'Which Nigerian artist became the first African solo artist to headline London’s 80,000-capacity London Stadium in 2023?',
+    options: ['Wizkid', 'Davido', 'Burna Boy', 'Rema'],
+    correctIndex: 2,
+  },
+  {
+    id: 'sp-10',
+    topic: 'Sports & Pop Culture',
+    prompt: 'Which club has won the most UEFA Champions League titles in history?',
+    options: ['AC Milan', 'Bayern Munich', 'Real Madrid', 'Liverpool'],
+    correctIndex: 2,
+  },
+  {
+    id: 'sp-11',
+    topic: 'Sports & Pop Culture',
+    prompt: 'In chess, which piece can NEVER land on a square of the opposite color from where it started?',
+    options: ['Knight', 'Rook', 'Bishop', 'Queen'],
+    correctIndex: 2,
+  },
+  {
+    id: 'sp-12',
+    topic: 'Sports & Pop Culture',
+    prompt: 'Which NBA player holds the all-time career regular-season scoring record?',
+    options: ['Kareem Abdul-Jabbar', 'Michael Jordan', 'LeBron James', 'Kobe Bryant'],
+    correctIndex: 2,
+  },
+  {
+    id: 'sp-13',
+    topic: 'Sports & Pop Culture',
+    prompt: 'Which 2019 South Korean film became the first non-English language movie to win the Oscar for Best Picture?',
+    options: ['Oldboy', 'Parasite', 'Minari', 'Train to Busan'],
+    correctIndex: 1,
+  },
+  {
+    id: 'sp-14',
+    topic: 'Sports & Pop Culture',
+    prompt: 'How many minutes is a standard professional rugby union match (excluding stoppage time)?',
+    options: ['60 minutes', '70 minutes', '80 minutes', '90 minutes'],
+    correctIndex: 2,
+  },
+  {
+    id: 'sp-15',
+    topic: 'Sports & Pop Culture',
+    prompt: 'Which country won the 2023 Africa Cup of Nations (AFCON) hosted in Ivory Coast?',
+    options: ['Nigeria', 'Ivory Coast', 'Senegal', 'Morocco'],
+    correctIndex: 1,
+  },
+  {
+    id: 'sp-16',
+    topic: 'Sports & Pop Culture',
+    prompt: 'Who is the all-time top goalscorer for the Super Eagles of Nigeria?',
+    options: ['Austin Jay-Jay Okocha', 'Rashidi Yekini', 'Victor Osimhen', 'Yakubu Aiyegbeni'],
+    correctIndex: 1,
+  },
 ];
 
 export function pickRandomQuestions(
   topic: GameTopic,
-  count: number = GAME_QUESTIONS_PER_ROUND
+  count: number = GAME_QUESTIONS_PER_ROUND,
+  excludeIds: string[] = []
 ): ServerGameQuestion[] {
-  const pool =
+  const excludeSet = new Set(excludeIds);
+  const topicPool =
     topic === 'Mixed Hardcore'
       ? [...HARD_GAME_QUESTIONS]
       : HARD_GAME_QUESTIONS.filter((q) => q.topic === topic);
 
-  const fallbackPool = pool.length >= count ? pool : [...HARD_GAME_QUESTIONS];
-  for (let i = fallbackPool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [fallbackPool[i], fallbackPool[j]] = [fallbackPool[j], fallbackPool[i]];
+  const unseenTopic = topicPool.filter((q) => !excludeSet.has(q.id));
+  const seenTopic = topicPool.filter((q) => excludeSet.has(q.id));
+
+  const shuffle = (arr: ServerGameQuestion[]) => {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  };
+
+  let picked = shuffle([...unseenTopic]).slice(0, count);
+  if (picked.length < count) {
+    const extraFromMixed = shuffle(
+      HARD_GAME_QUESTIONS.filter(
+        (q) => !excludeSet.has(q.id) && !picked.some((p) => p.id === q.id)
+      )
+    );
+    picked = [...picked, ...extraFromMixed].slice(0, count);
   }
-  return fallbackPool.slice(0, count);
+  if (picked.length < count) {
+    const fallback = shuffle(
+      seenTopic.filter((q) => !picked.some((p) => p.id === q.id))
+    );
+    picked = [...picked, ...fallback].slice(0, count);
+  }
+  return picked;
 }

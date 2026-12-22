@@ -76,6 +76,7 @@ import {
   initZeroFrictionIdentity,
   pingAnalytics,
   pollWebGameMatch,
+  quitWebGame,
   reactToPost,
   replyToInboxMessage,
   rerollHandle,
@@ -635,6 +636,10 @@ export default function EmousHomeApp() {
   const [openLobby, setOpenLobby] = useState<GameLobbyMatchDTO[]>([]);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [loadingGame, setLoadingGame] = useState(false);
+  const [confirmQuitGame, setConfirmQuitGame] = useState(false);
+  const [testerKey, setTesterKey] = useState<string>('');
+  const [testerInput, setTesterInput] = useState<string>('');
+  const [isTesterUnlocked, setIsTesterUnlocked] = useState(false);
   const [activeMatch, setActiveMatch] = useState<{
     matchId: string;
     inviteCode: string;
@@ -942,16 +947,24 @@ export default function EmousHomeApp() {
   }, [activeScreen, identity?.handle, demoGoldenWizardMode, loadHostSession]);
 
   // ₦1,000 Trivia Game Loaders & 10s Timer
-  const loadWebGameStatus = useCallback(async () => {
+  const loadWebGameStatus = useCallback(async (overrideKey?: string) => {
     try {
-      const data = await fetchWebGameStatus();
+      const key =
+        overrideKey ??
+        (testerKey ||
+          (typeof window !== 'undefined'
+            ? sessionStorage.getItem('emous_tester_key') || ''
+            : ''));
+      if (key && !testerKey) setTesterKey(key);
+      const data = await fetchWebGameStatus(key || undefined);
       setPlaysRemaining(data.playsRemaining);
+      setIsTesterUnlocked(Boolean(data.isTester));
       setLeaderboard(data.leaderboard || []);
       setOpenLobby(data.lobby || []);
     } catch {
       // Non-fatal
     }
-  }, []);
+  }, [testerKey]);
 
   useEffect(() => {
     if (activeScreen === 'game') {
@@ -1019,13 +1032,20 @@ export default function EmousHomeApp() {
     setLoadingGame(true);
     setGameResult(null);
     try {
+      const key =
+        testerKey ||
+        (typeof window !== 'undefined'
+          ? sessionStorage.getItem('emous_tester_key') || ''
+          : '');
       const res = await startWebGame({
         handle: identity?.handle || 'GoldenWizard',
         mode,
         topic: gameTopic,
         action,
         inviteCode,
+        testerKey: key || undefined,
       });
+      setConfirmQuitGame(false);
       setActiveMatch({
         matchId: res.matchId,
         inviteCode: res.inviteCode,
@@ -1042,6 +1062,16 @@ export default function EmousHomeApp() {
     } finally {
       setLoadingGame(false);
     }
+  };
+
+  const handleConfirmQuitWebGame = async () => {
+    if (!activeMatch) return;
+    const matchId = activeMatch.matchId;
+    setActiveMatch(null);
+    setConfirmQuitGame(false);
+    await quitWebGame(matchId);
+    loadWebGameStatus();
+    showToast('Round forfeited. Counts toward daily limit.');
   };
 
   const handleCheckWebOpponent = async () => {
@@ -2505,7 +2535,9 @@ export default function EmousHomeApp() {
                 <span>HARDCORE TRIVIA • 10S / QUESTION</span>
               </span>
               <span className="bg-black text-emous-lime text-[10px] sm:text-xs font-display font-extrabold px-3 py-1 rounded-full">
-                {playsRemaining}/{GAME_MAX_PLAYS_PER_DAY} PLAYS LEFT TODAY
+                {isTesterUnlocked
+                  ? '♾️ UNLIMITED TESTER MODE'
+                  : `${playsRemaining}/${GAME_MAX_PLAYS_PER_DAY} PLAYS LEFT TODAY`}
               </span>
             </div>
             <h2 className="font-display font-extrabold text-xl sm:text-2xl">
@@ -2514,24 +2546,89 @@ export default function EmousHomeApp() {
             <p className="text-xs sm:text-sm font-bold opacity-85">
               5 difficult questions • Options A–D • Max 2 plays/day per phone IP.
             </p>
+            {!isTesterUnlocked && !activeMatch && (
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <input
+                  type="password"
+                  value={testerInput}
+                  onChange={(e) => setTesterInput(e.target.value)}
+                  placeholder="Developer passcode for unlimited testing"
+                  className="bg-black/90 text-white text-[11px] font-bold px-3 py-1.5 rounded-xl border border-black/30 w-60"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!testerInput.trim()) return;
+                    const k = testerInput.trim();
+                    setTesterKey(k);
+                    if (typeof window !== 'undefined') {
+                      sessionStorage.setItem('emous_tester_key', k);
+                    }
+                    loadWebGameStatus(k);
+                  }}
+                  className="bg-black text-emous-yellow font-display font-extrabold text-[11px] px-3 py-1.5 rounded-xl uppercase"
+                >
+                  Unlock Testing
+                </button>
+              </div>
+            )}
           </div>
 
           {activeMatch ? (
             <div className="bg-emous-surface rounded-3xl p-5 flyer-card border-2 border-emous-lime space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-display font-extrabold text-xs text-emous-lime uppercase">
                   Question {qIndex + 1} / {activeMatch.questions.length}
                 </span>
-                <span
-                  className={`px-3 py-1 rounded-full border-2 border-black font-display font-extrabold text-xs ${
-                    qTimer <= 3
-                      ? 'bg-emous-pink text-white animate-pulse'
-                      : 'bg-emous-yellow text-black'
-                  }`}
-                >
-                  ⏱ {qTimer}s
-                </span>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-3 py-1 rounded-full border-2 border-black font-display font-extrabold text-xs ${
+                      qTimer <= 3
+                        ? 'bg-emous-pink text-white animate-pulse'
+                        : 'bg-emous-yellow text-black'
+                    }`}
+                  >
+                    ⏱ {qTimer}s
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmQuitGame(true)}
+                    className="bg-black text-neutral-300 hover:text-emous-pink font-display font-extrabold text-[11px] px-3 py-1 rounded-full border border-white/20 uppercase"
+                  >
+                    Quit Game
+                  </button>
+                </div>
               </div>
+
+              {activeMatch.mode === 'vs_player' && (
+                <div className="bg-black/80 rounded-xl px-3 py-2 border border-emous-yellow/40 text-xs font-bold text-emous-yellow">
+                  ⚔️ 1v1 Room Code: <span className="text-white">{activeMatch.inviteCode}</span> — Finish your 5 questions; any opponent can join via Lobby or Code!
+                </div>
+              )}
+
+              {confirmQuitGame && (
+                <div className="bg-emous-pink/20 border-2 border-emous-pink rounded-2xl p-3 space-y-2">
+                  <p className="text-xs font-extrabold text-white">
+                    Are you sure you want to quit? (Timer stays running &amp; forfeiting still uses 1 daily play.)
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={handleConfirmQuitWebGame}
+                      className="bg-emous-pink text-white font-display font-extrabold text-xs px-3 py-1.5 rounded-xl uppercase"
+                    >
+                      Yes, Quit &amp; Forfeit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmQuitGame(false)}
+                      className="bg-black text-emous-lime font-display font-extrabold text-xs px-3 py-1.5 rounded-xl uppercase"
+                    >
+                      Keep Playing
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <p className="text-xs font-display font-extrabold uppercase text-emous-pink">
                 {activeMatch.questions[qIndex]?.topic}

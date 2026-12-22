@@ -257,7 +257,7 @@ postsRouter.get('/trending', async (req: Request, res: Response) => {
  */
 postsRouter.get('/', async (req: Request, res: Response) => {
   try {
-    void maybeSyncLiveNewsToFeed();
+    await maybeSyncLiveNewsToFeed(false);
     const mode = (req.query.mode as string) || 'global';
     const tagFilter = (req.query.tag as string)?.trim();
     const phraseFilter = (req.query.phrase as string)?.trim().toLowerCase();
@@ -499,6 +499,15 @@ postsRouter.get('/', async (req: Request, res: Response) => {
  * POST /api/v1/posts
  * Automatically classifies post into dynamic #Tag and extracts keywords/phrases!
  */
+postsRouter.post('/sync-news', async (_req: Request, res: Response) => {
+  try {
+    const added = await maybeSyncLiveNewsToFeed(true);
+    return res.json({ ok: true, added });
+  } catch {
+    return res.status(500).json({ error: 'Failed to sync RSS news.' });
+  }
+});
+
 postsRouter.post('/', postRateLimiter, async (req: Request, res: Response) => {
   try {
     const deviceId =

@@ -11,6 +11,12 @@ interface RssSource {
 
 const RSS_SOURCES: RssSource[] = [
   {
+    name: 'Google News NG',
+    url: 'https://news.google.com/rss?hl=en-NG&gl=NG&ceid=NG:en',
+    defaultTag: '#Politics',
+    authorHandle: 'NaijaWire',
+  },
+  {
     name: 'BBC Africa',
     url: 'https://feeds.bbci.co.uk/news/world/africa/rss.xml',
     defaultTag: '#Politics',
@@ -66,13 +72,14 @@ function extractTitlesFromRss(xml: string, limit = 3): string[] {
  * Lazily fetches free public RSS feeds at most once every 30 minutes in the background
  * and drops up to 2 fresh, non-duplicate discussion cards into the live feed.
  */
-export async function maybeSyncLiveNewsToFeed(): Promise<void> {
+export async function maybeSyncLiveNewsToFeed(force = false): Promise<number> {
   const now = Date.now();
-  if (isSyncingNews || now - lastNewsSyncAt < NEWS_SYNC_INTERVAL_MS) {
-    return;
+  if (isSyncingNews || (!force && now - lastNewsSyncAt < NEWS_SYNC_INTERVAL_MS)) {
+    return 0;
   }
   isSyncingNews = true;
   lastNewsSyncAt = now;
+  let added = 0;
 
   try {
     const candidates: { content: string; source: RssSource }[] = [];
@@ -102,9 +109,8 @@ export async function maybeSyncLiveNewsToFeed(): Promise<void> {
       })
     );
 
-    if (candidates.length === 0) return;
+    if (candidates.length === 0) return 0;
 
-    let added = 0;
     for (const item of candidates) {
       if (added >= 2) break;
       const snippet = item.content.slice(0, 60);
@@ -175,6 +181,7 @@ export async function maybeSyncLiveNewsToFeed(): Promise<void> {
     if (added > 0 && !isUsingMongo()) {
       saveLocalStore();
     }
+    return added;
   } finally {
     isSyncingNews = false;
   }

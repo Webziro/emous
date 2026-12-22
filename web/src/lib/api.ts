@@ -1176,17 +1176,20 @@ export async function updateAdminGameWinnerStatus(
   return data;
 }
 
-export async function fetchWebGameStatus(): Promise<{
+export async function fetchWebGameStatus(testerKey?: string): Promise<{
   playsUsedToday: number;
   playsRemaining: number;
   maxPlaysPerDay: number;
+  isTester?: boolean;
   leaderboard: GameLeaderboardEntryDTO[];
   lobby: GameLobbyMatchDTO[];
 }> {
   const deviceId = getOrCreateDeviceId();
+  const headers: Record<string, string> = { 'x-device-id': deviceId };
+  if (testerKey) headers['x-tester-key'] = testerKey;
   const res = await fetch(
     `${API_BASE}/game/status?deviceId=${encodeURIComponent(deviceId)}`,
-    { headers: { 'x-device-id': deviceId }, cache: 'no-store' }
+    { headers, cache: 'no-store' }
   );
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Failed to load game status');
@@ -1199,6 +1202,7 @@ export async function startWebGame(payload: {
   topic: GameTopic;
   action?: 'create' | 'automatch' | 'join';
   inviteCode?: string;
+  testerKey?: string;
 }): Promise<{
   matchId: string;
   inviteCode: string;
@@ -1209,17 +1213,31 @@ export async function startWebGame(payload: {
   questions: GameQuestionPublicDTO[];
 }> {
   const deviceId = getOrCreateDeviceId();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'x-device-id': deviceId,
+  };
+  if (payload.testerKey) headers['x-tester-key'] = payload.testerKey;
   const res = await fetch(`${API_BASE}/game/start`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-device-id': deviceId,
-    },
+    headers,
     body: JSON.stringify({ ...payload, deviceId }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Could not start game');
   return data;
+}
+
+export async function quitWebGame(matchId: string): Promise<void> {
+  const deviceId = getOrCreateDeviceId();
+  await fetch(`${API_BASE}/game/quit`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-device-id': deviceId,
+    },
+    body: JSON.stringify({ matchId, deviceId }),
+  }).catch(() => {});
 }
 
 export async function submitWebGame(payload: {

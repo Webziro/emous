@@ -330,17 +330,20 @@ export async function fetchMobileTrending(
   return res.json();
 }
 
-export async function fetchMobileGameStatus(): Promise<{
+export async function fetchMobileGameStatus(testerKey?: string): Promise<{
   playsUsedToday: number;
   playsRemaining: number;
   maxPlaysPerDay: number;
+  isTester?: boolean;
   leaderboard: GameLeaderboardEntryDTO[];
   lobby: GameLobbyMatchDTO[];
 }> {
   const deviceId = getMobileDeviceId();
+  const headers: Record<string, string> = { 'x-device-id': deviceId };
+  if (testerKey) headers['x-tester-key'] = testerKey;
   const res = await fetchWithTimeout(
     `${API_BASE_URL}/game/status?deviceId=${encodeURIComponent(deviceId)}`,
-    { headers: { 'x-device-id': deviceId } },
+    { headers },
     20000
   );
   const data = await res.json().catch(() => ({}));
@@ -354,6 +357,7 @@ export async function startMobileGame(payload: {
   topic: GameTopic;
   action?: 'create' | 'automatch' | 'join';
   inviteCode?: string;
+  testerKey?: string;
 }): Promise<{
   matchId: string;
   inviteCode: string;
@@ -364,14 +368,16 @@ export async function startMobileGame(payload: {
   questions: GameQuestionPublicDTO[];
 }> {
   const deviceId = getMobileDeviceId();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'x-device-id': deviceId,
+  };
+  if (payload.testerKey) headers['x-tester-key'] = payload.testerKey;
   const res = await fetchWithTimeout(
     `${API_BASE_URL}/game/start`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-device-id': deviceId,
-      },
+      headers,
       body: JSON.stringify({ ...payload, deviceId }),
     },
     25000
@@ -379,6 +385,22 @@ export async function startMobileGame(payload: {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Could not start game');
   return data;
+}
+
+export async function quitMobileGame(matchId: string): Promise<void> {
+  const deviceId = getMobileDeviceId();
+  await fetchWithTimeout(
+    `${API_BASE_URL}/game/quit`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-device-id': deviceId,
+      },
+      body: JSON.stringify({ matchId, deviceId }),
+    },
+    10000
+  ).catch(() => {});
 }
 
 export async function submitMobileGame(payload: {

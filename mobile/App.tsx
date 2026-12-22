@@ -61,6 +61,7 @@ import {
   initMobileIdentity,
   MOBILE_SEED_POSTS,
   pollMobileGameMatch,
+  quitMobileGame,
   reactMobilePost,
   saveMobileInboxReply,
   shuffleMobileBackground,
@@ -164,6 +165,10 @@ export default function App() {
   const [openLobby, setOpenLobby] = useState<GameLobbyMatchDTO[]>([]);
   const [joinCodeInput, setJoinCodeInput] = useState('');
   const [loadingGame, setLoadingGame] = useState(false);
+  const [confirmQuitGame, setConfirmQuitGame] = useState(false);
+  const [testerKey, setTesterKey] = useState('');
+  const [testerInput, setTesterInput] = useState('');
+  const [isTesterUnlocked, setIsTesterUnlocked] = useState(false);
 
   // Active Quiz Session State
   const [activeMatch, setActiveMatch] = useState<{
@@ -543,16 +548,21 @@ export default function App() {
   }, [activeTab, loadTrending]);
 
   // Load Game Status & Leaderboard
-  const loadGameStatus = useCallback(async () => {
+  const loadGameStatus = useCallback(async (overrideKey?: string) => {
     try {
-      const data = await fetchMobileGameStatus();
+      const saved =
+        overrideKey ??
+        (testerKey || (await AsyncStorage.getItem('@emous_tester_key')) || '');
+      if (saved && !testerKey) setTesterKey(saved);
+      const data = await fetchMobileGameStatus(saved || undefined);
       setPlaysRemaining(data.playsRemaining);
+      setIsTesterUnlocked(Boolean(data.isTester));
       setLeaderboard(data.leaderboard || []);
       setOpenLobby(data.lobby || []);
     } catch {
       // Non-fatal
     }
-  }, []);
+  }, [testerKey]);
 
   useEffect(() => {
     if (activeTab === 'game') {
@@ -625,13 +635,17 @@ export default function App() {
     setLoadingGame(true);
     setGameResult(null);
     try {
+      const saved =
+        testerKey || (await AsyncStorage.getItem('@emous_tester_key')) || '';
       const res = await startMobileGame({
         handle: currentHandle,
         mode,
         topic: gameTopic,
         action,
         inviteCode,
+        testerKey: saved || undefined,
       });
+      setConfirmQuitGame(false);
       setActiveMatch({
         matchId: res.matchId,
         inviteCode: res.inviteCode,
@@ -648,6 +662,16 @@ export default function App() {
     } finally {
       setLoadingGame(false);
     }
+  };
+
+  const handleConfirmQuitMobileGame = async () => {
+    if (!activeMatch) return;
+    const matchId = activeMatch.matchId;
+    setActiveMatch(null);
+    setConfirmQuitGame(false);
+    await quitMobileGame(matchId);
+    loadGameStatus();
+    showBanner('Forfeited', 'Round cancelled (counts toward 2/day limit).', 'yellow');
   };
 
   const handleCheckOpponent = async () => {
@@ -1271,7 +1295,9 @@ export default function App() {
               <Text style={styles.gameKicker}>HARDCORE TRIVIA • 10S / QUESTION</Text>
               <View style={styles.playsBadge}>
                 <Text style={styles.playsBadgeText}>
-                  {playsRemaining}/{GAME_MAX_PLAYS_PER_DAY} PLAYS LEFT TODAY
+                  {isTesterUnlocked
+                    ? '♾️ UNLIMITED TESTER'
+                    : `${playsRemaining}/${GAME_MAX_PLAYS_PER_DAY} PLAYS LEFT TODAY`}
                 </Text>
               </View>
             </View>
@@ -1279,6 +1305,46 @@ export default function App() {
             <Text style={styles.gameHeroSub}>
               5 difficult questions • Options A–D • Max 2 plays/day per phone IP.
             </Text>
+            {!isTesterUnlocked && !activeMatch && (
+              <View style={{ flexDirection: 'row', gap: 6, marginTop: 10 }}>
+                <TextInput
+                  value={testerInput}
+                  onChangeText={setTesterInput}
+                  placeholder="Dev passcode (unlimited test)"
+                  placeholderTextColor="#9CA3AF"
+                  secureTextEntry
+                  style={{
+                    flex: 1,
+                    backgroundColor: '#0D0D11',
+                    color: '#FFF',
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    fontSize: 11,
+                    fontWeight: '700',
+                  }}
+                />
+                <TouchableOpacity
+                  onPress={async () => {
+                    if (!testerInput.trim()) return;
+                    const k = testerInput.trim();
+                    setTesterKey(k);
+                    await AsyncStorage.setItem('@emous_tester_key', k);
+                    loadGameStatus(k);
+                  }}
+                  style={{
+                    backgroundColor: '#0D0D11',
+                    paddingHorizontal: 12,
+                    borderRadius: 10,
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: COLORS.accentYellow, fontWeight: '900', fontSize: 11 }}>
+                    UNLOCK
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
 
           {/* ACTIVE QUIZ VIEW */}
@@ -1288,22 +1354,104 @@ export default function App() {
                 <Text style={styles.quizProgressText}>
                   QUESTION {qIndex + 1} / {activeMatch.questions.length}
                 </Text>
-                <View
-                  style={[
-                    styles.timerBadge,
-                    qTimer <= 3 && { backgroundColor: COLORS.accentPink },
-                  ]}
-                >
-                  <Text
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View
                     style={[
-                      styles.timerBadgeText,
-                      qTimer <= 3 && { color: '#FFFFFF' },
+                      styles.timerBadge,
+                      qTimer <= 3 && { backgroundColor: COLORS.accentPink },
                     ]}
                   >
-                    ⏱ {qTimer}s
-                  </Text>
+                    <Text
+                      style={[
+                        styles.timerBadgeText,
+                        qTimer <= 3 && { color: '#FFFFFF' },
+                      ]}
+                    >
+                      ⏱ {qTimer}s
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setConfirmQuitGame(true)}
+                    style={{
+                      backgroundColor: '#0D0D11',
+                      paddingHorizontal: 10,
+                      paddingVertical: 5,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      borderColor: '#52525B',
+                    }}
+                  >
+                    <Text style={{ color: '#F43F5E', fontWeight: '900', fontSize: 11 }}>
+                      QUIT
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
+
+              {activeMatch.mode === 'vs_player' && (
+                <View
+                  style={{
+                    backgroundColor: '#0D0D11',
+                    borderRadius: 10,
+                    padding: 8,
+                    marginBottom: 8,
+                    borderWidth: 1,
+                    borderColor: COLORS.accentYellow,
+                  }}
+                >
+                  <Text style={{ color: COLORS.accentYellow, fontWeight: '800', fontSize: 11 }}>
+                    ⚔️ 1v1 Code: {activeMatch.inviteCode} — Finish all 5 questions; opponents join via Lobby or Code.
+                  </Text>
+                </View>
+              )}
+
+              {confirmQuitGame && (
+                <View
+                  style={{
+                    backgroundColor: 'rgba(255,30,142,0.18)',
+                    borderRadius: 14,
+                    padding: 10,
+                    marginBottom: 10,
+                    borderWidth: 2,
+                    borderColor: COLORS.accentPink,
+                    gap: 8,
+                  }}
+                >
+                  <Text style={{ color: '#FFF', fontWeight: '800', fontSize: 12 }}>
+                    Are you sure you want to quit? (Timer keeps ticking &amp; forfeiting still uses 1 daily play.)
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={handleConfirmQuitMobileGame}
+                      style={{
+                        flex: 1,
+                        backgroundColor: COLORS.accentPink,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 11 }}>
+                        YES, QUIT
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setConfirmQuitGame(false)}
+                      style={{
+                        flex: 1,
+                        backgroundColor: '#0D0D11',
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        alignItems: 'center',
+                      }}
+                    >
+                      <Text style={{ color: COLORS.accentLime, fontWeight: '900', fontSize: 11 }}>
+                        KEEP PLAYING
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
 
               <Text style={styles.quizTopicPill}>
                 {activeMatch.questions[qIndex]?.topic}

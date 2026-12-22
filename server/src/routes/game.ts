@@ -85,12 +85,70 @@ async function countPlaysToday(
   ).length;
 }
 
+function isUnlimitedTester(req: Request, deviceId: string): boolean {
+  const expected = getAdminSecret();
+  const supplied =
+    (req.headers['x-tester-key'] as string) ||
+    (req.headers['x-admin-secret'] as string) ||
+    (req.body?.testerKey as string) ||
+    (req.query?.testerKey as string) ||
+    '';
+  if (expected && supplied.trim() === expected) {
+    return true;
+  }
+
+  const rawIp = extractClientIp(req);
+  const allowIps = (process.env.GAME_TESTER_IPS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (allowIps.includes(rawIp)) return true;
+
+  const allowDevices = (process.env.GAME_TESTER_DEVICES || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (deviceId && allowDevices.includes(deviceId)) return true;
+
+  return false;
+}
+
+async function getRecentQuestionIds(
+  deviceId: string,
+  ipHash: string
+): Promise<string[]> {
+  try {
+    if (isUsingMongo()) {
+      const recent = await GameMatchModel.find({
+        $or: [
+          { 'players.deviceId': deviceId },
+          { 'players.ipHash': ipHash },
+        ],
+      })
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .select('questionIds')
+        .lean();
+      return recent.flatMap((m: any) => m.questionIds || []);
+    }
+    reloadLocalStoreFromDiskIfNeeded();
+    return localStore.gameMatches
+      .filter((m) =>
+        m.players.some((p) => p.deviceId === deviceId || p.ipHash === ipHash)
+      )
+      .slice(0, 8)
+      .flatMap((m) => m.questionIds || []);
+  } catch {
+    return [];
+  }
+}
+
 async function getTopLeaderboard(limit = 25): Promise<GameLeaderboardEntryDTO[]> {
   let rows: any[] = [];
   if (isUsingMongo()) {
     rows = await GameAttemptModel.find({})
       .sort({ score: -1, totalTimeMs: 1, createdAt: -1 })
-      .limit(limit)
+      .limit(200)
       .lean();
   } else {
     reloadLocalStoreFromDiskIfNeeded();
@@ -100,10 +158,21 @@ async function getTopLeaderboard(limit = 25): Promise<GameLeaderboardEntryDTO[]>
         if (a.totalTimeMs !== b.totalTimeMs) return a.totalTimeMs - b.totalTimeMs;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       })
-      .slice(0, limit);
+      .slice(0, 200);
   }
 
-  return rows.map((r, idx) => ({
+  // Keep only each user's SINGLE BEST score (highest score, then lowest totalTimeMs)
+  const seenPlayers = new Set<string>();
+  const bestRows: any[] = [];
+  for (const r of rows) {
+    const key = (r.deviceId || r.handle || '').toLowerCase();
+    if (!key || seenPlayers.has(key)) continue;
+    seenPlayers.add(key);
+    bestRows.push(r);
+    if (bestRows.length >= limit) break;
+  }
+
+  return bestRows.map((r, idx) => ({
     rank: idx + 1,
     handle: r.handle,
     mode: r.mode,
@@ -199,12 +268,16 @@ gameRouter.get('/status', async (req: Request, res: Response) => {
       getTopLeaderboard(25),
       getOpenLobbyMatches(),
     ]);
+    const unlimitedTester = isUnlimitedTester(req, deviceId);
 
     return res.json({
       dateKey,
       playsUsedToday,
-      playsRemaining: Math.max(0, GAME_MAX_PLAYS_PER_DAY - playsUsedToday),
+      playsRemaining: unlimitedTester
+        ? 99
+        : Math.max(0, GAME_MAX_PLAYS_PER_DAY - playsUsedToday),
       maxPlaysPerDay: GAME_MAX_PLAYS_PER_DAY,
+      isTester: unlimitedTester,
       leaderboard,
       lobby,
     });
@@ -256,15 +329,17 @@ gameRouter.post('/start', async (req: Request, res: Response) => {
 
     const ipHash = hashIp(extractClientIp(req));
     const { dateKey } = getWatDateAndHour();
+    const unlimitedTester = isUnlimitedTester(req, deviceId);
     const playsUsedToday = await countPlaysToday(dateKey, ipHash, deviceId);
 
-    if (playsUsedToday >= GAME_MAX_PLAYS_PER_DAY) {
+    if (!unlimitedTester && playsUsedToday >= GAME_MAX_PLAYS_PER_DAY) {
       return res.status(429).json({
         error: `Daily limit reached: each phone/network can only play ${GAME_MAX_PLAYS_PER_DAY}x per day. Come back tomorrow!`,
         playsRemaining: 0,
       });
     }
 
+    const recentQuestionIds = await getRecentQuestionIds(deviceId, ipHash);
     const questionMap = new Map(HARD_GAME_QUESTIONS.map((q) => [q.id, q]));
     const now = new Date();
 
@@ -322,7 +397,11 @@ gameRouter.post('/start', async (req: Request, res: Response) => {
       }
 
       if (!match) {
-        const picked = pickRandomQuestions(topic, GAME_QUESTIONS_PER_ROUND);
+        const picked = pickRandomQuestions(
+          topic,
+          GAME_QUESTIONS_PER_ROUND,
+          recentQuestionIds
+        );
         match = await GameMatchModel.create({
           inviteCode: generateInviteCode(),
           mode,
@@ -417,7 +496,11 @@ gameRouter.post('/start', async (req: Request, res: Response) => {
     }
 
     if (!match) {
-      const picked = pickRandomQuestions(topic, GAME_QUESTIONS_PER_ROUND);
+      const picked = pickRandomQuestions(
+        topic,
+        GAME_QUESTIONS_PER_ROUND,
+        recentQuestionIds
+      );
       match = {
         _id: createId(),
         inviteCode: generateInviteCode(),
@@ -965,5 +1048,95 @@ gameRouter.patch('/admin/winners/:id', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('Error in PATCH /game/admin/winners/:id:', err);
     return res.status(500).json({ error: 'Failed to update winner status.' });
+  }
+});
+
+/**
+ * POST /api/v1/game/quit
+ * Forfeits the active round and logs an attempt (so quitting cannot reset daily limit or delay timing).
+ */
+gameRouter.post('/quit', async (req: Request, res: Response) => {
+  try {
+    const matchId = ((req.body?.matchId as string) || '').trim();
+    const deviceId = (
+      (req.body?.deviceId as string) ||
+      (req.headers['x-device-id'] as string) ||
+      ''
+    ).trim();
+    if (!matchId || !deviceId) {
+      return res.status(400).json({ error: 'matchId and deviceId are required.' });
+    }
+
+    const ipHash = hashIp(extractClientIp(req));
+    const { dateKey } = getWatDateAndHour();
+    const now = new Date();
+    const maxTimeMs = GAME_QUESTIONS_PER_ROUND * GAME_SECONDS_PER_QUESTION * 1000;
+
+    if (isUsingMongo()) {
+      const match = await GameMatchModel.findById(matchId);
+      if (!match) return res.json({ forfeited: true });
+      const player = match.players.find((p: any) => p.deviceId === deviceId);
+      if (player && !player.submittedAt) {
+        player.score = 0;
+        player.totalTimeMs = maxTimeMs;
+        player.submittedAt = now;
+        player.answers = [];
+        if (match.mode === 'vs_system') {
+          match.status = 'completed';
+        }
+        await match.save();
+
+        await GameAttemptModel.create({
+          dateKey,
+          ipHash,
+          deviceId,
+          matchId: String(match._id),
+          mode: match.mode,
+          topic: match.topic,
+          handle: player.handle,
+          score: 0,
+          totalQuestions: match.questionIds.length,
+          totalTimeMs: maxTimeMs,
+          wonPrize: false,
+        });
+      }
+      return res.json({ forfeited: true });
+    }
+
+    reloadLocalStoreFromDiskIfNeeded();
+    const match = localStore.gameMatches.find((m) => m._id === matchId);
+    if (match) {
+      const player = match.players.find((p) => p.deviceId === deviceId);
+      if (player && !player.submittedAt) {
+        const nowIso = now.toISOString();
+        player.score = 0;
+        player.totalTimeMs = maxTimeMs;
+        player.submittedAt = nowIso;
+        player.answers = [];
+        if (match.mode === 'vs_system') {
+          match.status = 'completed';
+        }
+        localStore.gameAttempts.unshift({
+          _id: createId(),
+          dateKey,
+          ipHash,
+          deviceId,
+          matchId: match._id,
+          mode: match.mode,
+          topic: match.topic,
+          handle: player.handle,
+          score: 0,
+          totalQuestions: match.questionIds.length,
+          totalTimeMs: maxTimeMs,
+          wonPrize: false,
+          createdAt: nowIso,
+        });
+        saveLocalStore();
+      }
+    }
+    return res.json({ forfeited: true });
+  } catch (err) {
+    console.error('Error in POST /game/quit:', err);
+    return res.status(500).json({ error: 'Failed to quit match.' });
   }
 });
