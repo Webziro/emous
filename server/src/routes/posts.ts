@@ -258,7 +258,7 @@ postsRouter.get('/trending', async (req: Request, res: Response) => {
  */
 postsRouter.get('/', async (req: Request, res: Response) => {
   try {
-    await maybeSyncLiveNewsToFeed(false);
+    void maybeSyncLiveNewsToFeed(false);
     const mode = (req.query.mode as string) || 'global';
     const tagFilter = (req.query.tag as string)?.trim();
     const phraseFilter = (req.query.phrase as string)?.trim().toLowerCase();
@@ -331,7 +331,13 @@ postsRouter.get('/', async (req: Request, res: Response) => {
         return true;
       });
 
-      const formatted = filteredPosts.slice(0, limit).map((post) => {
+      const formatted = filteredPosts
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        )
+        .slice(0, limit)
+        .map((post) => {
         let distanceMiles: number | undefined;
         if (hasCoords && post.location?.coordinates?.length === 2) {
           const [postLng, postLat] = post.location.coordinates;

@@ -292,16 +292,21 @@ export default function App() {
       });
       const rawRx = await AsyncStorage.getItem(REACTIONS_CACHE_KEY);
       const rxCache = rawRx ? JSON.parse(rawRx) : {};
-      const merged = list.map((p) => {
-        const entry = rxCache[p._id];
-        return entry
-          ? {
-              ...p,
-              reactions: entry.reactions || p.reactions,
-              myReactions: entry.myReactions || p.myReactions,
-            }
-          : p;
-      });
+      const merged = list
+        .map((p) => {
+          const entry = rxCache[p._id];
+          return entry
+            ? {
+                ...p,
+                reactions: entry.reactions || p.reactions,
+                myReactions: entry.myReactions || p.myReactions,
+              }
+            : p;
+        })
+        .sort(
+          (a, b) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
       setPosts(merged);
       if (selectedTag === 'All') {
         await AsyncStorage.setItem(

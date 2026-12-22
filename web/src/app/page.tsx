@@ -198,6 +198,7 @@ function triggerDeviceVibration(pattern: number | number[] = [240, 80, 260, 80, 
  */
 function triggerBellRingAndVibrate(enabled = true, alertBody?: string) {
   if (!enabled || typeof window === 'undefined') return;
+  if (localStorage.getItem('emous_bell_sound_v1') === 'false') return;
 
   // 1. Trigger Direct Vibration (Android Chrome / Samsung / Opera / Firefox)
   triggerDeviceVibration([220, 80, 240, 80, 300]);
@@ -1244,19 +1245,24 @@ export default function EmousHomeApp() {
         }
 
         const rxCache = getLocalRxCache();
-        const merged = combinedPosts.map((post) => {
-          const entry = rxCache[post._id];
-          return entry
-            ? {
-                ...post,
-                reactions: entry.reactions || post.reactions,
-                // Strictly max 1 reaction per user per post
-                myReactions: Array.isArray(entry.myReactions)
-                  ? entry.myReactions.slice(0, 1)
-                  : post.myReactions?.slice(0, 1) || [],
-              }
-            : post;
-        });
+        const merged = combinedPosts
+          .map((post) => {
+            const entry = rxCache[post._id];
+            return entry
+              ? {
+                  ...post,
+                  reactions: entry.reactions || post.reactions,
+                  // Strictly max 1 reaction per user per post
+                  myReactions: Array.isArray(entry.myReactions)
+                    ? entry.myReactions.slice(0, 1)
+                    : post.myReactions?.slice(0, 1) || [],
+                }
+              : post;
+          })
+          .sort(
+            (a, b) =>
+              new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          );
 
         // Ring & vibrate if a new anonymous confession (NOT RSS news) arrived during background auto-refresh
         const newestId = merged[0]?._id || null;
