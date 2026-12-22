@@ -5,6 +5,11 @@ import {
   classifyPostTopics,
   CURATED_GRADIENTS,
   CURATED_UNSPLASH_IMAGES,
+  GameLeaderboardEntryDTO,
+  GameLobbyMatchDTO,
+  GameMode,
+  GameQuestionPublicDTO,
+  GameTopic,
   GameWinnerDTO,
   generateRandomHandle,
   HostSessionDTO,
@@ -1168,6 +1173,100 @@ export async function updateAdminGameWinnerStatus(
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Failed to update winner');
+  return data;
+}
+
+export async function fetchWebGameStatus(): Promise<{
+  playsUsedToday: number;
+  playsRemaining: number;
+  maxPlaysPerDay: number;
+  leaderboard: GameLeaderboardEntryDTO[];
+  lobby: GameLobbyMatchDTO[];
+}> {
+  const deviceId = getOrCreateDeviceId();
+  const res = await fetch(
+    `${API_BASE}/game/status?deviceId=${encodeURIComponent(deviceId)}`,
+    { headers: { 'x-device-id': deviceId }, cache: 'no-store' }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to load game status');
+  return data;
+}
+
+export async function startWebGame(payload: {
+  handle: string;
+  mode: GameMode;
+  topic: GameTopic;
+  action?: 'create' | 'automatch' | 'join';
+  inviteCode?: string;
+}): Promise<{
+  matchId: string;
+  inviteCode: string;
+  mode: GameMode;
+  topic: string;
+  status: string;
+  secondsPerQuestion: number;
+  questions: GameQuestionPublicDTO[];
+}> {
+  const deviceId = getOrCreateDeviceId();
+  const res = await fetch(`${API_BASE}/game/start`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-device-id': deviceId,
+    },
+    body: JSON.stringify({ ...payload, deviceId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not start game');
+  return data;
+}
+
+export async function submitWebGame(payload: {
+  matchId: string;
+  answers: number[];
+  totalTimeMs: number;
+}): Promise<{
+  matchId: string;
+  inviteCode: string;
+  mode: GameMode;
+  status: string;
+  score: number;
+  totalQuestions: number;
+  totalTimeMs: number;
+  wonPrize: boolean;
+  winningCode?: string;
+  waitingForOpponent: boolean;
+  outcomeMessage: string;
+  winnerHandle?: string;
+}> {
+  const deviceId = getOrCreateDeviceId();
+  const res = await fetch(`${API_BASE}/game/submit`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-device-id': deviceId,
+    },
+    body: JSON.stringify({ ...payload, deviceId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not submit answers');
+  return data;
+}
+
+export async function pollWebGameMatch(matchId: string): Promise<{
+  status: string;
+  winnerHandle?: string;
+  wonPrize: boolean;
+  winningCode?: string;
+}> {
+  const deviceId = getOrCreateDeviceId();
+  const res = await fetch(
+    `${API_BASE}/game/match/${matchId}?deviceId=${encodeURIComponent(deviceId)}`,
+    { headers: { 'x-device-id': deviceId }, cache: 'no-store' }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to poll match');
   return data;
 }
 

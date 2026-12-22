@@ -30,6 +30,8 @@ import {
   Gift,
   Wallet,
   Phone,
+  Gamepad2,
+  Trophy,
 } from 'lucide-react';
 import {
   ALL_BACKGROUNDS,
@@ -38,6 +40,16 @@ import {
   CardBackground,
   classifyPostTopics,
   CURATED_GRADIENTS,
+  GAME_ADMIN_EMAIL,
+  GAME_ADMIN_WHATSAPP,
+  GAME_MAX_PLAYS_PER_DAY,
+  GAME_SECONDS_PER_QUESTION,
+  GAME_TOPICS,
+  GameLeaderboardEntryDTO,
+  GameLobbyMatchDTO,
+  GameMode,
+  GameQuestionPublicDTO,
+  GameTopic,
   HostSessionDTO,
   InboxMessageDTO,
   NIGERIAN_BANKS,
@@ -56,17 +68,21 @@ import {
   fetchInbox,
   fetchPosts,
   fetchTrendingData,
+  fetchWebGameStatus,
   flagInboxMessage,
   flagPost,
   getOrStartHostSession,
   getSavedHandleHistory,
   initZeroFrictionIdentity,
   pingAnalytics,
+  pollWebGameMatch,
   reactToPost,
   replyToInboxMessage,
   rerollHandle,
   shuffleCardBackground,
+  startWebGame,
   submitRewardClaim,
+  submitWebGame,
   switchToSavedHandle,
   voteOnPostPoll,
 } from '@/lib/api-bundle';
@@ -607,10 +623,41 @@ export interface ActivityNotification {
 }
 
 export default function EmousHomeApp() {
-  // Active Top-Level Screen ('feed' | 'trending' | 'inbox')
+  // Active Top-Level Screen ('feed' | 'trending' | 'game' | 'inbox')
   const [activeScreen, setActiveScreen] = useState<
-    'feed' | 'trending' | 'inbox'
+    'feed' | 'trending' | 'game' | 'inbox'
   >('feed');
+
+  // ₦1,000 Trivia Game State (for Web testing & live play)
+  const [gameTopic, setGameTopic] = useState<GameTopic>('Mixed Hardcore');
+  const [playsRemaining, setPlaysRemaining] = useState<number>(GAME_MAX_PLAYS_PER_DAY);
+  const [leaderboard, setLeaderboard] = useState<GameLeaderboardEntryDTO[]>([]);
+  const [openLobby, setOpenLobby] = useState<GameLobbyMatchDTO[]>([]);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [loadingGame, setLoadingGame] = useState(false);
+  const [activeMatch, setActiveMatch] = useState<{
+    matchId: string;
+    inviteCode: string;
+    mode: GameMode;
+    topic: string;
+    questions: GameQuestionPublicDTO[];
+  } | null>(null);
+  const [qIndex, setQIndex] = useState(0);
+  const [qTimer, setQTimer] = useState(GAME_SECONDS_PER_QUESTION);
+  const [gameAnswers, setGameAnswers] = useState<number[]>([]);
+  const quizStartMsRef = useRef<number>(0);
+  const [gameResult, setGameResult] = useState<{
+    matchId: string;
+    inviteCode: string;
+    mode: GameMode;
+    score: number;
+    totalQuestions: number;
+    totalTimeMs: number;
+    wonPrize: boolean;
+    winningCode?: string;
+    waitingForOpponent: boolean;
+    outcomeMessage: string;
+  } | null>(null);
 
   // Zero-Friction User Identity
   const [identity, setIdentity] = useState<UserIdentityDTO | null>(null);
@@ -893,6 +940,136 @@ export default function EmousHomeApp() {
       loadHostSession(false);
     }
   }, [activeScreen, identity?.handle, demoGoldenWizardMode, loadHostSession]);
+
+  // ₦1,000 Trivia Game Loaders & 10s Timer
+  const loadWebGameStatus = useCallback(async () => {
+    try {
+      const data = await fetchWebGameStatus();
+      setPlaysRemaining(data.playsRemaining);
+      setLeaderboard(data.leaderboard || []);
+      setOpenLobby(data.lobby || []);
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeScreen === 'game') {
+      loadWebGameStatus();
+    }
+  }, [activeScreen, loadWebGameStatus]);
+
+  const finishWebQuiz = useCallback(
+    async (matchId: string, finalAnswers: number[]) => {
+      const elapsed = Math.max(1000, Date.now() - quizStartMsRef.current);
+      setLoadingGame(true);
+      try {
+        const res = await submitWebGame({
+          matchId,
+          answers: finalAnswers,
+          totalTimeMs: elapsed,
+        });
+        setActiveMatch(null);
+        setGameResult(res);
+        loadWebGameStatus();
+        if (res.wonPrize) {
+          showToast(`🏆 YOU WON ₦1,000! Code: ${res.winningCode}`);
+        }
+      } catch (err: any) {
+        showToast(err?.message || 'Could not submit answers.');
+        setActiveMatch(null);
+      } finally {
+        setLoadingGame(false);
+      }
+    },
+    [loadWebGameStatus, showToast]
+  );
+
+  const handleSelectWebAnswer = useCallback(
+    (choiceIdx: number) => {
+      if (!activeMatch) return;
+      const nextAnswers = [...gameAnswers, choiceIdx];
+      if (qIndex + 1 < activeMatch.questions.length) {
+        setGameAnswers(nextAnswers);
+        setQIndex(qIndex + 1);
+        setQTimer(GAME_SECONDS_PER_QUESTION);
+      } else {
+        finishWebQuiz(activeMatch.matchId, nextAnswers);
+      }
+    },
+    [activeMatch, gameAnswers, qIndex, finishWebQuiz]
+  );
+
+  useEffect(() => {
+    if (!activeMatch) return;
+    if (qTimer <= 0) {
+      handleSelectWebAnswer(-1);
+      return;
+    }
+    const t = setTimeout(() => setQTimer((prev) => prev - 1), 1000);
+    return () => clearTimeout(t);
+  }, [activeMatch, qTimer, handleSelectWebAnswer]);
+
+  const handleStartWebGame = async (
+    mode: GameMode,
+    action: 'create' | 'automatch' | 'join' = 'create',
+    inviteCode?: string
+  ) => {
+    if (loadingGame) return;
+    setLoadingGame(true);
+    setGameResult(null);
+    try {
+      const res = await startWebGame({
+        handle: identity?.handle || 'GoldenWizard',
+        mode,
+        topic: gameTopic,
+        action,
+        inviteCode,
+      });
+      setActiveMatch({
+        matchId: res.matchId,
+        inviteCode: res.inviteCode,
+        mode: res.mode,
+        topic: res.topic,
+        questions: res.questions,
+      });
+      setGameAnswers([]);
+      setQIndex(0);
+      setQTimer(res.secondsPerQuestion || GAME_SECONDS_PER_QUESTION);
+      quizStartMsRef.current = Date.now();
+    } catch (err: any) {
+      showToast(err?.message || 'Cannot start game right now.');
+    } finally {
+      setLoadingGame(false);
+    }
+  };
+
+  const handleCheckWebOpponent = async () => {
+    if (!gameResult) return;
+    try {
+      const res = await pollWebGameMatch(gameResult.matchId);
+      if (res.status === 'completed') {
+        setGameResult((prev) =>
+          prev
+            ? {
+                ...prev,
+                waitingForOpponent: false,
+                wonPrize: res.wonPrize,
+                winningCode: res.winningCode,
+                outcomeMessage: res.wonPrize
+                  ? `🏆 YOU WON ₦1,000! Code: ${res.winningCode}`
+                  : `@${res.winnerHandle || 'Opponent'} won this 1v1 round.`,
+              }
+            : null
+        );
+        loadWebGameStatus();
+      } else {
+        showToast('Opponent has not finished yet.');
+      }
+    } catch {
+      showToast('Could not check opponent status.');
+    }
+  };
 
   // Wow Feature #6: Street Cred & Karma Score calculated from user's activity
   const myPosts = posts.filter(
@@ -1659,8 +1836,8 @@ export default function EmousHomeApp() {
             </div>
           </div>
 
-          {/* Primary Screen Switcher: 4 Tabs (Feed | Trends | Inbox | + Card) — fully visible on narrow mobile */}
-          <div className="grid grid-cols-4 sm:flex items-center gap-1 sm:gap-2">
+          {/* Primary Screen Switcher: 5 Tabs (Feed | Trends | Play ₦1k | Inbox | + Card) */}
+          <div className="grid grid-cols-5 sm:flex items-center gap-1 sm:gap-2">
             <button
               onClick={() => setActiveScreen('feed')}
               className={`px-1 sm:px-3.5 py-2 rounded-xl font-display font-extrabold text-[10px] sm:text-xs uppercase flyer-btn flex items-center justify-center gap-1 ${
@@ -1686,6 +1863,18 @@ export default function EmousHomeApp() {
             >
               <TrendingUp className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />
               <span>Trends</span>
+            </button>
+
+            <button
+              onClick={() => setActiveScreen('game')}
+              className={`px-1 sm:px-3.5 py-2 rounded-xl font-display font-extrabold text-[10px] sm:text-xs uppercase flyer-btn flex items-center justify-center gap-1 ${
+                activeScreen === 'game'
+                  ? 'bg-emous-lime text-black'
+                  : 'bg-emous-surface text-white'
+              }`}
+            >
+              <Gamepad2 className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />
+              <span>Play</span>
             </button>
 
             <button
@@ -2301,6 +2490,299 @@ export default function EmousHomeApp() {
               })}
             </div>
           </div>
+        </main>
+      )}
+
+      {/* =====================================================================
+          SCREEN 4: 🎮 PLAY & WIN ₦1,000 TRIVIA ARENA
+         ===================================================================== */}
+      {activeScreen === 'game' && (
+        <main className="max-w-4xl mx-auto px-3 sm:px-4 pt-4 sm:pt-6 space-y-5">
+          <div className="bg-emous-lime text-black rounded-2xl sm:rounded-3xl p-4 sm:p-5 flyer-card space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 bg-black text-emous-yellow text-[10px] sm:text-xs font-display font-extrabold px-2.5 py-0.5 rounded-full uppercase">
+                <Gamepad2 className="w-3.5 h-3.5" />
+                <span>HARDCORE TRIVIA • 10S / QUESTION</span>
+              </span>
+              <span className="bg-black text-emous-lime text-[10px] sm:text-xs font-display font-extrabold px-3 py-1 rounded-full">
+                {playsRemaining}/{GAME_MAX_PLAYS_PER_DAY} PLAYS LEFT TODAY
+              </span>
+            </div>
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl">
+              🎮 Win ₦1,000 Per Victory
+            </h2>
+            <p className="text-xs sm:text-sm font-bold opacity-85">
+              5 difficult questions • Options A–D • Max 2 plays/day per phone IP.
+            </p>
+          </div>
+
+          {activeMatch ? (
+            <div className="bg-emous-surface rounded-3xl p-5 flyer-card border-2 border-emous-lime space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="font-display font-extrabold text-xs text-emous-lime uppercase">
+                  Question {qIndex + 1} / {activeMatch.questions.length}
+                </span>
+                <span
+                  className={`px-3 py-1 rounded-full border-2 border-black font-display font-extrabold text-xs ${
+                    qTimer <= 3
+                      ? 'bg-emous-pink text-white animate-pulse'
+                      : 'bg-emous-yellow text-black'
+                  }`}
+                >
+                  ⏱ {qTimer}s
+                </span>
+              </div>
+
+              <p className="text-xs font-display font-extrabold uppercase text-emous-pink">
+                {activeMatch.questions[qIndex]?.topic}
+              </p>
+              <h3 className="font-display font-extrabold text-lg sm:text-xl text-white leading-snug">
+                {activeMatch.questions[qIndex]?.prompt}
+              </h3>
+
+              <div className="space-y-2.5">
+                {activeMatch.questions[qIndex]?.options.map((opt, idx) => {
+                  const letter = ['A', 'B', 'C', 'D'][idx];
+                  return (
+                    <button
+                      key={letter}
+                      onClick={() => handleSelectWebAnswer(idx)}
+                      className="w-full text-left bg-black/80 hover:bg-black border-2 border-white/15 hover:border-emous-lime rounded-2xl p-3.5 flex items-center gap-3 transition-all"
+                    >
+                      <span className="w-8 h-8 rounded-full bg-emous-yellow text-black font-display font-extrabold text-xs flex items-center justify-center shrink-0">
+                        {letter}
+                      </span>
+                      <span className="font-bold text-sm text-white">{opt}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : (
+            <>
+              {gameResult && (
+                <div
+                  className={`bg-emous-surface rounded-3xl p-5 flyer-card border-2 space-y-3 ${
+                    gameResult.wonPrize ? 'border-emous-lime' : 'border-emous-pink'
+                  }`}
+                >
+                  <h3 className="font-display font-extrabold text-lg text-emous-yellow">
+                    {gameResult.wonPrize
+                      ? '🏆 WINNER — ₦1,000 UNLOCKED!'
+                      : gameResult.waitingForOpponent
+                      ? '⏳ 1v1 SCORE SUBMITTED'
+                      : 'GAME OVER'}
+                  </h3>
+                  <p className="text-xs font-extrabold text-emous-lime">
+                    Score: {gameResult.score}/{gameResult.totalQuestions} • Time:{' '}
+                    {(gameResult.totalTimeMs / 1000).toFixed(1)}s
+                  </p>
+                  <p className="text-sm font-bold text-white">
+                    {gameResult.outcomeMessage}
+                  </p>
+
+                  {gameResult.waitingForOpponent && (
+                    <button
+                      onClick={handleCheckWebOpponent}
+                      className="bg-emous-yellow text-black font-display font-extrabold text-xs px-4 py-2.5 rounded-xl flyer-btn uppercase"
+                    >
+                      🔄 Check Opponent Result ({gameResult.inviteCode})
+                    </button>
+                  )}
+
+                  {gameResult.wonPrize && gameResult.winningCode && (
+                    <div className="bg-black/85 rounded-2xl p-4 border-2 border-emous-lime space-y-2.5">
+                      <p className="text-[11px] font-display font-extrabold text-emous-yellow uppercase">
+                        Exact Admin Verification Code:
+                      </p>
+                      <button
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(gameResult.winningCode!);
+                          showToast(`Copied ${gameResult.winningCode}`);
+                        }}
+                        className="w-full bg-emous-pink text-white font-display font-extrabold text-sm py-2.5 rounded-xl flyer-btn"
+                      >
+                        {gameResult.winningCode} (CLICK TO COPY)
+                      </button>
+                      <p className="text-xs text-neutral-300 font-bold">
+                        Send this exact code + your bank account number to Admin for your ₦1,000 transfer:
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <a
+                          href={`https://wa.me/${GAME_ADMIN_WHATSAPP.replace(/\D/g, '')}?text=${encodeURIComponent(
+                            `Hi Admin! I won ₦1,000 on emous Trivia.\nHandle: @${currentHandle}\nWinning Code: ${gameResult.winningCode}\nScore: ${gameResult.score}/5 in ${(gameResult.totalTimeMs / 1000).toFixed(1)}s\nBank Account:`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="bg-emous-lime text-black font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn text-center uppercase"
+                        >
+                          💬 WhatsApp Admin ({GAME_ADMIN_WHATSAPP})
+                        </a>
+                        <a
+                          href={`mailto:${GAME_ADMIN_EMAIL}?subject=${encodeURIComponent(
+                            `emous ₦1,000 Winner Claim - ${gameResult.winningCode}`
+                          )}&body=${encodeURIComponent(
+                            `Handle: @${currentHandle}\nWinning Code: ${gameResult.winningCode}\nScore: ${gameResult.score}/5\nBank Name:\nAccount Number:\nAccount Name:`
+                          )}`}
+                          className="bg-white text-black font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn text-center uppercase"
+                        >
+                          ✉️ Email Admin ({GAME_ADMIN_EMAIL})
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Topic Selector */}
+              <div className="flex flex-wrap gap-2">
+                {GAME_TOPICS.map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setGameTopic(t)}
+                    className={`px-3 py-1.5 rounded-full font-display font-extrabold text-xs border-2 border-black transition-all ${
+                      gameTopic === t
+                        ? 'bg-emous-lime text-black'
+                        : 'bg-emous-surface text-white hover:border-emous-yellow'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+
+              {/* 2 Game Modes */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="bg-emous-surface rounded-3xl p-5 flyer-card border-2 border-black space-y-3">
+                  <h3 className="font-display font-extrabold text-base text-emous-yellow">
+                    🤖 Vs System (Hardest)
+                  </h3>
+                  <p className="text-xs text-neutral-300 font-bold">
+                    Answer all 5/5 difficult questions correctly (10s each) to win ₦1,000.
+                  </p>
+                  <button
+                    disabled={loadingGame || playsRemaining <= 0}
+                    onClick={() => handleStartWebGame('vs_system', 'create')}
+                    className="w-full bg-emous-pink text-white font-display font-extrabold text-xs py-3 rounded-xl flyer-btn uppercase disabled:opacity-50"
+                  >
+                    {playsRemaining <= 0 ? 'Daily Limit Reached (2/2)' : 'Start Vs System 🚀'}
+                  </button>
+                </div>
+
+                <div className="bg-emous-surface rounded-3xl p-5 flyer-card border-2 border-black space-y-3">
+                  <h3 className="font-display font-extrabold text-base text-emous-yellow">
+                    ⚔️ 1v1 Vs Another User
+                  </h3>
+                  <p className="text-xs text-neutral-300 font-bold">
+                    Beat opponent’s score (or faster time on tie) AND score ≥60% (3/5+) to win ₦1,000.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      disabled={loadingGame || playsRemaining <= 0}
+                      onClick={() => handleStartWebGame('vs_player', 'automatch')}
+                      className="bg-emous-lime text-black font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn uppercase disabled:opacity-50"
+                    >
+                      ⚡ Auto-Match
+                    </button>
+                    <button
+                      disabled={loadingGame || playsRemaining <= 0}
+                      onClick={() => handleStartWebGame('vs_player', 'create')}
+                      className="bg-emous-yellow text-black font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn uppercase disabled:opacity-50"
+                    >
+                      🔗 Invite Code
+                    </button>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <input
+                      value={joinCodeInput}
+                      onChange={(e) => setJoinCodeInput(e.target.value)}
+                      placeholder="Enter code (e.g. PLAY-7K9P)"
+                      className="flex-1 bg-black/80 text-white text-xs font-bold px-3 py-2 rounded-xl border border-white/15 uppercase"
+                    />
+                    <button
+                      disabled={loadingGame || playsRemaining <= 0 || !joinCodeInput.trim()}
+                      onClick={() =>
+                        handleStartWebGame('vs_player', 'join', joinCodeInput.trim())
+                      }
+                      className="bg-emous-pink text-white font-display font-extrabold text-xs px-4 py-2 rounded-xl flyer-btn uppercase disabled:opacity-50"
+                    >
+                      Join
+                    </button>
+                  </div>
+
+                  {openLobby.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      <p className="text-[11px] font-display font-extrabold text-emous-lime uppercase">
+                        Open 1v1 Lobby ({openLobby.length} Waiting):
+                      </p>
+                      {openLobby.map((m) => (
+                        <button
+                          key={m.matchId}
+                          disabled={playsRemaining <= 0}
+                          onClick={() =>
+                            handleStartWebGame('vs_player', 'join', m.inviteCode)
+                          }
+                          className="w-full bg-black/80 hover:bg-black border border-white/15 rounded-xl px-3 py-2 flex items-center justify-between text-xs font-bold"
+                        >
+                          <span className="text-white">
+                            ⚔️ @{m.hostHandle} • {m.topic}
+                          </span>
+                          <span className="bg-emous-yellow text-black px-2 py-0.5 rounded-full text-[10px] font-extrabold">
+                            CHALLENGE
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Ranked Leaderboard */}
+              <div className="bg-emous-surface rounded-3xl p-5 flyer-card border-2 border-black space-y-3">
+                <h3 className="font-display font-extrabold text-base text-emous-lime flex items-center gap-2">
+                  <Trophy className="w-4 h-4 text-emous-yellow" />
+                  <span>Ranked Leaderboard (Score &amp; Fastest Time)</span>
+                </h3>
+                {leaderboard.length === 0 ? (
+                  <p className="text-xs text-neutral-400">
+                    No rounds completed yet. Be #1 on the board!
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {leaderboard.map((row) => (
+                      <div
+                        key={`${row.rank}-${row.createdAt}-${row.handle}`}
+                        className="bg-black/80 rounded-xl px-3.5 py-2.5 border border-white/10 flex items-center justify-between text-xs"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="font-display font-extrabold text-emous-yellow w-6">
+                            #{row.rank}
+                          </span>
+                          <div>
+                            <p className="font-extrabold text-white">
+                              @{row.handle} {row.wonPrize ? '🏆' : ''}
+                            </p>
+                            <p className="text-[11px] text-neutral-400">
+                              {row.topic} • {row.mode === 'vs_system' ? 'Vs System' : '1v1'}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="font-display font-extrabold text-emous-lime">
+                            {row.score}/{row.totalQuestions}
+                          </p>
+                          <p className="text-[11px] text-emous-pink font-bold">
+                            {(row.totalTimeMs / 1000).toFixed(1)}s
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </main>
       )}
 

@@ -9,6 +9,7 @@ import {
   saveLocalStore,
 } from '../db';
 import { createRateLimiter, inspectAndSanitizeText } from '../safety';
+import { maybeSyncLiveNewsToFeed } from '../services/newsFeed';
 import {
   ALL_BACKGROUNDS,
   BRAND,
@@ -256,6 +257,7 @@ postsRouter.get('/trending', async (req: Request, res: Response) => {
  */
 postsRouter.get('/', async (req: Request, res: Response) => {
   try {
+    void maybeSyncLiveNewsToFeed();
     const mode = (req.query.mode as string) || 'global';
     const tagFilter = (req.query.tag as string)?.trim();
     const phraseFilter = (req.query.phrase as string)?.trim().toLowerCase();
