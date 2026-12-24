@@ -177,6 +177,13 @@ export default function App() {
     latestCode: number;
     url: string;
   } | null>(null);
+  const [pendingInviteMatch, setPendingInviteMatch] = useState<{
+    matchId: string;
+    inviteCode: string;
+    mode: GameMode;
+    topic: string;
+    questions: GameQuestionPublicDTO[];
+  } | null>(null);
 
   // Active Quiz Session State
   const [activeMatch, setActiveMatch] = useState<{
@@ -702,17 +709,24 @@ export default function App() {
         testerKey: saved || undefined,
       });
       setConfirmQuitGame(false);
-      setActiveMatch({
+      const matchPayload = {
         matchId: res.matchId,
         inviteCode: res.inviteCode,
         mode: res.mode,
         topic: res.topic,
         questions: res.questions,
-      });
-      setAnswers([]);
-      setQIndex(0);
-      setQTimer(res.secondsPerQuestion || GAME_SECONDS_PER_QUESTION);
-      quizStartMsRef.current = Date.now();
+      };
+      if (mode === 'vs_player' && action === 'create') {
+        setPendingInviteMatch(matchPayload);
+        loadGameStatus();
+      } else {
+        setPendingInviteMatch(null);
+        setActiveMatch(matchPayload);
+        setAnswers([]);
+        setQIndex(0);
+        setQTimer(res.secondsPerQuestion || GAME_SECONDS_PER_QUESTION);
+        quizStartMsRef.current = Date.now();
+      }
     } catch (err: any) {
       showBanner('Cannot Start Game', err?.message || 'Try again later.', 'pink');
     } finally {
@@ -1604,6 +1618,50 @@ export default function App() {
             </View>
           ) : (
             <>
+              {pendingInviteMatch && (
+                <View style={[styles.resultCard, { borderColor: COLORS.accentYellow }]}>
+                  <Text style={styles.resultTitle}>
+                    ⚔️ 1v1 Code Ready: {pendingInviteMatch.inviteCode}
+                  </Text>
+                  <Text style={styles.resultBody}>
+                    Share this code with your challenger first—your 10s timer won’t start until you tap Start below.
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                    <TouchableOpacity
+                      onPress={async () => {
+                        await Clipboard.setStringAsync(pendingInviteMatch.inviteCode);
+                        showBanner('Copied!', `Code ${pendingInviteMatch.inviteCode} copied.`, 'lime');
+                      }}
+                      style={[styles.gameActionBtn, { flex: 1, backgroundColor: '#FFFFFF' }]}
+                    >
+                      <Text style={styles.gameActionBtnDarkText}>📋 COPY CODE</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => {
+                        const msg = `⚔️ I challenge you on emous ₦1,000 Trivia (${pendingInviteMatch.topic})!\nJoin with code: ${pendingInviteMatch.inviteCode}\nhttps://emous.vercel.app`;
+                        Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`);
+                      }}
+                      style={[styles.gameActionBtn, { flex: 1, backgroundColor: COLORS.accentLime }]}
+                    >
+                      <Text style={styles.gameActionBtnDarkText}>💬 WHATSAPP</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setActiveMatch(pendingInviteMatch);
+                      setPendingInviteMatch(null);
+                      setAnswers([]);
+                      setQIndex(0);
+                      setQTimer(GAME_SECONDS_PER_QUESTION);
+                      quizStartMsRef.current = Date.now();
+                    }}
+                    style={[styles.gameActionBtn, { backgroundColor: COLORS.accentPink, marginTop: 8 }]}
+                  >
+                    <Text style={styles.gameActionBtnLightText}>🚀 START MY 5 QUESTIONS</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
               {/* RESULT CARD */}
               {gameResult && (
                 <View

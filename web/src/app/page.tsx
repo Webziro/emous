@@ -44,11 +44,13 @@ import {
   GAME_ADMIN_WHATSAPP,
   GAME_MAX_PLAYS_PER_DAY,
   GAME_SECONDS_PER_QUESTION,
+  GAME_THEME_SONGS,
   GAME_TOPICS,
   GameLeaderboardEntryDTO,
   GameLobbyMatchDTO,
   GameMode,
   GameQuestionPublicDTO,
+  GameThemeSongId,
   GameTopic,
   HostSessionDTO,
   InboxMessageDTO,
@@ -657,6 +659,18 @@ export default function EmousHomeApp() {
     const saved = localStorage.getItem('emous_game_music_v1');
     return saved === null ? true : saved === 'true';
   });
+  const [gameThemeSong, setGameThemeSong] = useState<GameThemeSongId>(() => {
+    if (typeof window === 'undefined') return 'afro_bounce';
+    const saved = localStorage.getItem('emous_game_theme_v1') as GameThemeSongId | null;
+    return saved || 'afro_bounce';
+  });
+  const [pendingInviteMatch, setPendingInviteMatch] = useState<{
+    matchId: string;
+    inviteCode: string;
+    mode: GameMode;
+    topic: string;
+    questions: GameQuestionPublicDTO[];
+  } | null>(null);
   const [activeMatch, setActiveMatch] = useState<{
     matchId: string;
     inviteCode: string;
@@ -1064,53 +1078,84 @@ export default function EmousHomeApp() {
     return () => clearTimeout(t);
   }, [activeMatch, qTimer, handleSelectWebAnswer]);
 
-  // Upbeat Synth Game Theme Song while playing (toggleable ON/OFF)
+  // 4 Heavy Youth Energetic Theme Songs (Web Audio API Synth) while playing
   useEffect(() => {
     if (!activeMatch || !gameMusicEnabled || typeof window === 'undefined') return;
     const ctx = getUnlockedAudioContext();
     if (!ctx) return;
 
-    const bassNotes = [110, 110, 130.81, 146.83, 164.81, 146.83, 130.81, 98];
-    const arpNotes = [440, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25];
+    const presets: Record<
+      GameThemeSongId,
+      { intervalMs: number; bass: number[]; lead: number[]; wave: OscillatorType }
+    > = {
+      afro_bounce: {
+        intervalMs: 220,
+        bass: [110, 0, 130.81, 110, 146.83, 0, 130.81, 98],
+        lead: [440, 523.25, 659.25, 587.33, 659.25, 783.99, 659.25, 523.25],
+        wave: 'triangle',
+      },
+      trap_808: {
+        intervalMs: 185,
+        bass: [65.41, 65.41, 0, 77.78, 65.41, 0, 98, 77.78],
+        lead: [311.13, 392, 466.16, 392, 523.25, 466.16, 392, 311.13],
+        wave: 'sawtooth',
+      },
+      amapiano_log: {
+        intervalMs: 240,
+        bass: [82.41, 0, 82.41, 98, 0, 110, 98, 82.41],
+        lead: [329.63, 440, 493.88, 659.25, 493.88, 440, 392, 329.63],
+        wave: 'sine',
+      },
+      cyber_arcade: {
+        intervalMs: 165,
+        bass: [98, 98, 123.47, 146.83, 164.81, 146.83, 123.47, 98],
+        lead: [587.33, 739.99, 880, 987.77, 880, 739.99, 659.25, 587.33],
+        wave: 'square',
+      },
+    };
+
+    const cfg = presets[gameThemeSong] || presets.afro_bounce;
     let step = 0;
 
     const playBeat = () => {
       try {
         if (ctx.state === 'suspended') ctx.resume().catch(() => {});
         const now = ctx.currentTime;
-        const bassFreq = bassNotes[step % bassNotes.length];
-        const arpFreq = arpNotes[step % arpNotes.length];
+        const bassFreq = cfg.bass[step % cfg.bass.length];
+        const leadFreq = cfg.lead[step % cfg.lead.length];
 
-        const bassOsc = ctx.createOscillator();
-        const bassGain = ctx.createGain();
-        bassOsc.type = 'triangle';
-        bassOsc.frequency.setValueAtTime(bassFreq, now);
-        bassGain.gain.setValueAtTime(0.06, now);
-        bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-        bassOsc.connect(bassGain);
-        bassGain.connect(ctx.destination);
-        bassOsc.start(now);
-        bassOsc.stop(now + 0.19);
+        if (bassFreq > 0) {
+          const bassOsc = ctx.createOscillator();
+          const bassGain = ctx.createGain();
+          bassOsc.type = 'triangle';
+          bassOsc.frequency.setValueAtTime(bassFreq, now);
+          bassGain.gain.setValueAtTime(0.11, now);
+          bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+          bassOsc.connect(bassGain);
+          bassGain.connect(ctx.destination);
+          bassOsc.start(now);
+          bassOsc.stop(now + 0.2);
+        }
 
-        const arpOsc = ctx.createOscillator();
-        const arpGain = ctx.createGain();
-        arpOsc.type = 'sine';
-        arpOsc.frequency.setValueAtTime(arpFreq, now);
-        arpGain.gain.setValueAtTime(0.045, now);
-        arpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-        arpOsc.connect(arpGain);
-        arpGain.connect(ctx.destination);
-        arpOsc.start(now);
-        arpOsc.stop(now + 0.15);
+        const leadOsc = ctx.createOscillator();
+        const leadGain = ctx.createGain();
+        leadOsc.type = cfg.wave;
+        leadOsc.frequency.setValueAtTime(leadFreq, now);
+        leadGain.gain.setValueAtTime(0.045, now);
+        leadGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        leadOsc.connect(leadGain);
+        leadGain.connect(ctx.destination);
+        leadOsc.start(now);
+        leadOsc.stop(now + 0.14);
 
         step += 1;
       } catch {}
     };
 
     playBeat();
-    const interval = setInterval(playBeat, 230); // ~130 BPM 8th notes
+    const interval = setInterval(playBeat, cfg.intervalMs);
     return () => clearInterval(interval);
-  }, [activeMatch, gameMusicEnabled]);
+  }, [activeMatch, gameMusicEnabled, gameThemeSong]);
 
   const handleStartWebGame = async (
     mode: GameMode,
@@ -1135,17 +1180,25 @@ export default function EmousHomeApp() {
         testerKey: key || undefined,
       });
       setConfirmQuitGame(false);
-      setActiveMatch({
+      const matchPayload = {
         matchId: res.matchId,
         inviteCode: res.inviteCode,
         mode: res.mode,
         topic: res.topic,
         questions: res.questions,
-      });
-      setGameAnswers([]);
-      setQIndex(0);
-      setQTimer(res.secondsPerQuestion || GAME_SECONDS_PER_QUESTION);
-      quizStartMsRef.current = Date.now();
+      };
+      if (mode === 'vs_player' && action === 'create') {
+        // Show Invite Code FIRST so user can share it before starting their 10s timer
+        setPendingInviteMatch(matchPayload);
+        loadWebGameStatus();
+      } else {
+        setPendingInviteMatch(null);
+        setActiveMatch(matchPayload);
+        setGameAnswers([]);
+        setQIndex(0);
+        setQTimer(res.secondsPerQuestion || GAME_SECONDS_PER_QUESTION);
+        quizStartMsRef.current = Date.now();
+      }
     } catch (err: any) {
       showToast(err?.message || 'Cannot start game right now.');
     } finally {
@@ -2794,6 +2847,58 @@ export default function EmousHomeApp() {
             </div>
           ) : (
             <>
+              {pendingInviteMatch && (
+                <div className="bg-emous-surface rounded-3xl p-5 flyer-card border-2 border-emous-yellow space-y-3">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h3 className="font-display font-extrabold text-base sm:text-lg text-emous-yellow">
+                      ⚔️ 1v1 Challenge Code Ready!
+                    </h3>
+                    <span className="bg-emous-pink text-white font-display font-extrabold text-xs px-3 py-1 rounded-full border border-black">
+                      {pendingInviteMatch.inviteCode}
+                    </span>
+                  </div>
+                  <p className="text-xs text-neutral-300 font-bold">
+                    Share this code with your challenger first—your 10-second timer won’t start until you click Start below.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(pendingInviteMatch.inviteCode);
+                        showToast(`Copied ${pendingInviteMatch.inviteCode}`);
+                      }}
+                      className="bg-white text-black font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn uppercase"
+                    >
+                      📋 Copy Code
+                    </button>
+                    <a
+                      href={`https://wa.me/?text=${encodeURIComponent(
+                        `⚔️ I challenge you on emous ₦1,000 Trivia (${pendingInviteMatch.topic})!\nGo to https://emous.vercel.app → Play → Join with code: ${pendingInviteMatch.inviteCode}`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="bg-emous-lime text-black font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn text-center uppercase"
+                    >
+                      💬 Share on WhatsApp
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveMatch(pendingInviteMatch);
+                        setPendingInviteMatch(null);
+                        setGameAnswers([]);
+                        setQIndex(0);
+                        setQTimer(GAME_SECONDS_PER_QUESTION);
+                        quizStartMsRef.current = Date.now();
+                      }}
+                      className="bg-emous-pink text-white font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn uppercase"
+                    >
+                      🚀 Start My 5 Questions
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {gameResult && (
                 <div
                   className={`bg-emous-surface rounded-3xl p-5 flyer-card border-2 space-y-3 ${
@@ -2867,6 +2972,57 @@ export default function EmousHomeApp() {
                   )}
                 </div>
               )}
+
+              {/* Theme Song Selector */}
+              <div className="bg-emous-surface rounded-2xl p-3.5 border-2 border-black space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-display font-extrabold text-xs text-emous-yellow uppercase">
+                    🎵 Game Theme Song
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGameMusicEnabled((prev) => {
+                        const next = !prev;
+                        if (typeof window !== 'undefined') {
+                          localStorage.setItem('emous_game_music_v1', String(next));
+                        }
+                        return next;
+                      });
+                    }}
+                    className={`px-3 py-1 rounded-full text-[11px] font-display font-extrabold border border-black ${
+                      gameMusicEnabled
+                        ? 'bg-emous-lime text-black'
+                        : 'bg-black text-neutral-400'
+                    }`}
+                  >
+                    {gameMusicEnabled ? '🔊 Sound ON' : '🔇 Muted'}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {GAME_THEME_SONGS.map((song) => (
+                    <button
+                      key={song.id}
+                      type="button"
+                      onClick={() => {
+                        setGameThemeSong(song.id);
+                        setGameMusicEnabled(true);
+                        if (typeof window !== 'undefined') {
+                          localStorage.setItem('emous_game_theme_v1', song.id);
+                          localStorage.setItem('emous_game_music_v1', 'true');
+                        }
+                      }}
+                      className={`px-3 py-1 rounded-full font-display font-extrabold text-[11px] border-2 border-black transition-all ${
+                        gameThemeSong === song.id && gameMusicEnabled
+                          ? 'bg-emous-pink text-white'
+                          : 'bg-black/80 text-neutral-300 hover:text-white'
+                      }`}
+                    >
+                      {song.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               {/* Topic Selector */}
               <div className="flex flex-wrap gap-2">

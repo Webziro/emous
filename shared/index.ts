@@ -1030,12 +1030,24 @@ export const PLAY_STORE_URL =
 
 export const GAME_TOPICS = [
   'Mixed Hardcore',
+  'Football',
+  'Geopolitics',
+  'World History',
   'Nigeria & Africa',
   'Tech & Crypto',
   'Science & Logic',
   'World & Politics',
   'Sports & Pop Culture',
 ] as const;
+
+export const GAME_THEME_SONGS = [
+  { id: 'afro_bounce', label: '🔥 Afro-Bounce' },
+  { id: 'trap_808', label: '⚡ Trap 808 Hype' },
+  { id: 'amapiano_log', label: '🥁 Amapiano Log' },
+  { id: 'cyber_arcade', label: '🎮 Cyber Rush' },
+] as const;
+
+export type GameThemeSongId = (typeof GAME_THEME_SONGS)[number]['id'];
 
 export type GameTopic = (typeof GAME_TOPICS)[number];
 export type GameMode = 'vs_system' | 'vs_player';
