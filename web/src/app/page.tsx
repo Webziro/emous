@@ -32,6 +32,7 @@ import {
   Phone,
   Gamepad2,
   Trophy,
+  ChevronDown,
 } from 'lucide-react';
 import {
   ALL_BACKGROUNDS,
@@ -671,6 +672,37 @@ export default function EmousHomeApp() {
     topic: string;
     questions: GameQuestionPublicDTO[];
   } | null>(null);
+  const [openGameDropdown, setOpenGameDropdown] = useState<
+    'topic' | 'song' | null
+  >(null);
+
+  const previewThemeSongRiff = useCallback((songId: GameThemeSongId) => {
+    try {
+      const ctx = getUnlockedAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      const notesMap: Record<GameThemeSongId, number[]> = {
+        afro_bounce: [440, 523.25, 659.25],
+        trap_808: [311.13, 392, 523.25],
+        amapiano_log: [329.63, 440, 659.25],
+        cyber_arcade: [587.33, 739.99, 880],
+      };
+      const notes = notesMap[songId] || notesMap.afro_bounce;
+      const now = ctx.currentTime;
+      notes.forEach((f, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = songId === 'trap_808' ? 'sawtooth' : 'triangle';
+        osc.frequency.setValueAtTime(f, now + idx * 0.08);
+        gain.gain.setValueAtTime(0.08, now + idx * 0.08);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.14);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.08);
+        osc.stop(now + idx * 0.08 + 0.15);
+      });
+    } catch {}
+  }, []);
   const [activeMatch, setActiveMatch] = useState<{
     matchId: string;
     inviteCode: string;
@@ -3047,56 +3079,154 @@ export default function EmousHomeApp() {
                 </div>
               )}
 
-              {/* Compact 2-Column Dropdowns: Game Category & Theme Song */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="bg-emous-surface rounded-2xl p-3 border-2 border-black space-y-1.5">
-                  <label className="block font-display font-extrabold text-[11px] text-emous-lime uppercase">
-                    🎯 Game Category
-                  </label>
-                  <select
-                    value={gameTopic}
-                    onChange={(e) => setGameTopic(e.target.value as GameTopic)}
-                    className="w-full bg-black text-white font-display font-extrabold text-xs px-3 py-2.5 rounded-xl border border-white/20 outline-none focus:border-emous-lime"
+              {/* Styled 2-Column Neo-Brutalist Dropdowns: Game Category & Theme Song */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 relative z-20">
+                {/* Category Dropdown */}
+                <div className="relative">
+                  <div
+                    className={`bg-emous-surface rounded-2xl p-3 border-2 transition-all duration-200 ${
+                      openGameDropdown === 'topic'
+                        ? 'border-emous-lime shadow-[0_0_18px_rgba(204,255,0,0.35)] -translate-y-0.5'
+                        : 'border-black hover:border-emous-lime/60'
+                    }`}
                   >
-                    {GAME_TOPICS.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                    <span className="block font-display font-extrabold text-[10px] text-emous-lime uppercase tracking-wider mb-1">
+                      🎯 Game Category
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerDeviceVibration(15);
+                        setOpenGameDropdown((prev) =>
+                          prev === 'topic' ? null : 'topic'
+                        );
+                      }}
+                      className="w-full bg-black text-white font-display font-extrabold text-xs px-3.5 py-2.5 rounded-xl border-2 border-white/15 flex items-center justify-between gap-2 hover:border-emous-lime transition-colors"
+                    >
+                      <span className="truncate">{gameTopic}</span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-emous-lime shrink-0 transition-transform duration-200 ${
+                          openGameDropdown === 'topic' ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {openGameDropdown === 'topic' && (
+                    <div className="absolute left-0 right-0 mt-2 bg-[#121218] border-2 border-emous-lime rounded-2xl p-1.5 shadow-[6px_6px_0_#000] z-40 max-h-64 overflow-y-auto space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                      {GAME_TOPICS.map((t) => {
+                        const active = gameTopic === t;
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            onClick={() => {
+                              triggerDeviceVibration(20);
+                              setGameTopic(t);
+                              setOpenGameDropdown(null);
+                            }}
+                            className={`w-full text-left px-3 py-2 rounded-xl font-display font-extrabold text-xs flex items-center justify-between transition-all ${
+                              active
+                                ? 'bg-emous-lime text-black translate-x-0.5'
+                                : 'text-neutral-200 hover:bg-white/10 hover:text-white'
+                            }`}
+                          >
+                            <span>{t}</span>
+                            {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
-                <div className="bg-emous-surface rounded-2xl p-3 border-2 border-black space-y-1.5">
-                  <label className="block font-display font-extrabold text-[11px] text-emous-yellow uppercase">
-                    🎵 Theme Song
-                  </label>
-                  <select
-                    value={gameMusicEnabled ? gameThemeSong : 'muted'}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === 'muted') {
-                        setGameMusicEnabled(false);
-                        if (typeof window !== 'undefined') {
-                          localStorage.setItem('emous_game_music_v1', 'false');
-                        }
-                      } else {
-                        setGameThemeSong(val as GameThemeSongId);
-                        setGameMusicEnabled(true);
-                        if (typeof window !== 'undefined') {
-                          localStorage.setItem('emous_game_theme_v1', val);
-                          localStorage.setItem('emous_game_music_v1', 'true');
-                        }
-                      }
-                    }}
-                    className="w-full bg-black text-white font-display font-extrabold text-xs px-3 py-2.5 rounded-xl border border-white/20 outline-none focus:border-emous-yellow"
+                {/* Theme Song Dropdown */}
+                <div className="relative">
+                  <div
+                    className={`bg-emous-surface rounded-2xl p-3 border-2 transition-all duration-200 ${
+                      openGameDropdown === 'song'
+                        ? 'border-emous-yellow shadow-[0_0_18px_rgba(255,230,0,0.35)] -translate-y-0.5'
+                        : 'border-black hover:border-emous-yellow/60'
+                    }`}
                   >
-                    {GAME_THEME_SONGS.map((song) => (
-                      <option key={song.id} value={song.id}>
-                        {song.label}
-                      </option>
-                    ))}
-                    <option value="muted">🔇 Muted (No Music)</option>
-                  </select>
+                    <span className="block font-display font-extrabold text-[10px] text-emous-yellow uppercase tracking-wider mb-1">
+                      🎵 Theme Song
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        triggerDeviceVibration(15);
+                        setOpenGameDropdown((prev) =>
+                          prev === 'song' ? null : 'song'
+                        );
+                      }}
+                      className="w-full bg-black text-white font-display font-extrabold text-xs px-3.5 py-2.5 rounded-xl border-2 border-white/15 flex items-center justify-between gap-2 hover:border-emous-yellow transition-colors"
+                    >
+                      <span className="truncate">
+                        {gameMusicEnabled
+                          ? GAME_THEME_SONGS.find((s) => s.id === gameThemeSong)?.label ||
+                            '🔥 Afro-Bounce'
+                          : '🔇 Muted (No Music)'}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-emous-yellow shrink-0 transition-transform duration-200 ${
+                          openGameDropdown === 'song' ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {openGameDropdown === 'song' && (
+                    <div className="absolute left-0 right-0 mt-2 bg-[#121218] border-2 border-emous-yellow rounded-2xl p-1.5 shadow-[6px_6px_0_#000] z-40 space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                      {GAME_THEME_SONGS.map((song) => {
+                        const active = gameMusicEnabled && gameThemeSong === song.id;
+                        return (
+                          <button
+                            key={song.id}
+                            type="button"
+                            onClick={() => {
+                              triggerDeviceVibration(20);
+                              setGameThemeSong(song.id);
+                              setGameMusicEnabled(true);
+                              if (typeof window !== 'undefined') {
+                                localStorage.setItem('emous_game_theme_v1', song.id);
+                                localStorage.setItem('emous_game_music_v1', 'true');
+                              }
+                              previewThemeSongRiff(song.id);
+                              setOpenGameDropdown(null);
+                            }}
+                            className={`w-full text-left px-3 py-2 rounded-xl font-display font-extrabold text-xs flex items-center justify-between transition-all ${
+                              active
+                                ? 'bg-emous-pink text-white translate-x-0.5'
+                                : 'text-neutral-200 hover:bg-white/10 hover:text-white'
+                            }`}
+                          >
+                            <span>{song.label}</span>
+                            {active && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          triggerDeviceVibration(15);
+                          setGameMusicEnabled(false);
+                          if (typeof window !== 'undefined') {
+                            localStorage.setItem('emous_game_music_v1', 'false');
+                          }
+                          setOpenGameDropdown(null);
+                        }}
+                        className={`w-full text-left px-3 py-2 rounded-xl font-display font-extrabold text-xs flex items-center justify-between transition-all ${
+                          !gameMusicEnabled
+                            ? 'bg-emous-yellow text-black translate-x-0.5'
+                            : 'text-neutral-300 hover:bg-white/10 hover:text-white'
+                        }`}
+                      >
+                        <span>🔇 Muted (No Music)</span>
+                        {!gameMusicEnabled && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
 

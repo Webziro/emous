@@ -1756,47 +1756,60 @@ export default function App() {
                 </View>
               )}
 
-              {/* COMPACT 2-COLUMN DROPDOWNS: CATEGORY & THEME SONG */}
-              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+              {/* STYLED 2-COLUMN DROPDOWNS: CATEGORY & THEME SONG */}
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14 }}>
                 <TouchableOpacity
+                  activeOpacity={0.85}
                   onPress={() => setGamePickerMode('topic')}
                   style={{
                     flex: 1,
                     backgroundColor: COLORS.bgSurface,
-                    borderRadius: 16,
+                    borderRadius: 18,
                     padding: 12,
-                    borderWidth: 2,
-                    borderColor: '#000',
+                    borderWidth: 3,
+                    borderColor: COLORS.accentLime,
+                    elevation: 5,
                   }}
                 >
                   <Text style={{ color: COLORS.accentLime, fontWeight: '900', fontSize: 10, marginBottom: 4 }}>
                     🎯 CATEGORY
                   </Text>
-                  <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 12 }} numberOfLines={1}>
-                    {gameTopic} ▾
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 12, flex: 1 }} numberOfLines={1}>
+                      {gameTopic}
+                    </Text>
+                    <Text style={{ color: COLORS.accentLime, fontWeight: '900', fontSize: 12, marginLeft: 4 }}>
+                      {gamePickerMode === 'topic' ? '▴' : '▾'}
+                    </Text>
+                  </View>
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                  activeOpacity={0.85}
                   onPress={() => setGamePickerMode('song')}
                   style={{
                     flex: 1,
                     backgroundColor: COLORS.bgSurface,
-                    borderRadius: 16,
+                    borderRadius: 18,
                     padding: 12,
-                    borderWidth: 2,
-                    borderColor: '#000',
+                    borderWidth: 3,
+                    borderColor: COLORS.accentYellow,
+                    elevation: 5,
                   }}
                 >
                   <Text style={{ color: COLORS.accentYellow, fontWeight: '900', fontSize: 10, marginBottom: 4 }}>
                     🎵 THEME SONG
                   </Text>
-                  <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 12 }} numberOfLines={1}>
-                    {gameMusicEnabled
-                      ? (GAME_THEME_SONGS.find((s) => s.id === gameThemeSong)?.label || '🔥 Afro-Bounce')
-                      : '🔇 Muted'}{' '}
-                    ▾
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 12, flex: 1 }} numberOfLines={1}>
+                      {gameMusicEnabled
+                        ? (GAME_THEME_SONGS.find((s) => s.id === gameThemeSong)?.label || '🔥 Afro-Bounce')
+                        : '🔇 Muted'}
+                    </Text>
+                    <Text style={{ color: COLORS.accentYellow, fontWeight: '900', fontSize: 12, marginLeft: 4 }}>
+                      {gamePickerMode === 'song' ? '▴' : '▾'}
+                    </Text>
+                  </View>
                 </TouchableOpacity>
               </View>
 
