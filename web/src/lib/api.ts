@@ -396,26 +396,25 @@ export async function fetchPosts(params: {
   trendingPhrases?: TrendingPhraseItem[];
 }> {
   const deviceId = getOrCreateDeviceId();
-  const url = new URL(`${API_BASE}/posts`);
-  url.searchParams.set('mode', params.mode);
+  const qs = new URLSearchParams({ mode: params.mode });
   if (params.tag && params.tag !== 'All') {
-    url.searchParams.set('tag', params.tag);
+    qs.set('tag', params.tag);
   }
   if (params.phrase) {
-    url.searchParams.set('phrase', params.phrase);
+    qs.set('phrase', params.phrase);
   }
   if (
     params.mode === 'near' &&
     params.lat !== undefined &&
     params.lng !== undefined
   ) {
-    url.searchParams.set('lat', String(params.lat));
-    url.searchParams.set('lng', String(params.lng));
-    url.searchParams.set('radiusMiles', '5');
+    qs.set('lat', String(params.lat));
+    qs.set('lng', String(params.lng));
+    qs.set('radiusMiles', '5');
   }
 
   try {
-    const res = await fetch(url.toString(), {
+    const res = await fetch(`${API_BASE}/posts?${qs.toString()}`, {
       headers: { 'x-device-id': deviceId },
       cache: 'no-store',
     });
@@ -716,9 +715,13 @@ export async function shuffleCardBackground(
   excludeId?: string
 ): Promise<CardBackground> {
   try {
-    const url = new URL(`${API_BASE}/backgrounds/shuffle`);
-    if (excludeId) url.searchParams.set('excludeId', excludeId);
-    const res = await fetch(url.toString(), { cache: 'no-store' });
+    const qs = new URLSearchParams();
+    if (excludeId) qs.set('excludeId', excludeId);
+    const queryStr = qs.toString();
+    const res = await fetch(
+      `${API_BASE}/backgrounds/shuffle${queryStr ? `?${queryStr}` : ''}`,
+      { cache: 'no-store' }
+    );
     if (res.ok) {
       const data = await res.json();
       return data.background;
