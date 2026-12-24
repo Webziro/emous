@@ -77,7 +77,7 @@ const HANDLE_STORAGE_KEY = '@emous_handle_v1';
 const POSTS_CACHE_KEY = '@emous_posts_cache_v1';
 const INBOX_CACHE_KEY = '@emous_inbox_cache_v1';
 const REACTIONS_CACHE_KEY = '@emous_reactions_cache_v1';
-const LOCAL_MOBILE_VERSION_CODE = 16;
+const LOCAL_MOBILE_VERSION_CODE = 17;
 
 export default function App() {
   // Navigation Tab ('feed' | 'trending' | 'game' | 'inbox')

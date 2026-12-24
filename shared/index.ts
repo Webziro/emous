@@ -1024,7 +1024,7 @@ export const GAME_PLAYER_PASS_MIN_SCORE = 3; // 60% of 5
 export const GAME_SYSTEM_PASS_MIN_SCORE = 5; // 100% (5/5) vs System
 export const GAME_ADMIN_WHATSAPP = '+2348083792208';
 export const GAME_ADMIN_EMAIL = 'stanleyamaziro@gmail.com';
-export const APP_LATEST_MOBILE_VERSION_CODE = 16;
+export const APP_LATEST_MOBILE_VERSION_CODE = 17;
 export const PLAY_STORE_URL =
   'https://play.google.com/store/apps/details?id=app.emous.mobile';
 
