@@ -94,7 +94,7 @@ function isLiveNewsPost(post?: PostDTO | null): boolean {
   if (!post) return false;
   const h = (post.authorHandle || '').toLowerCase();
   return (
-    ['naijawire', 'africawire', 'techradar', 'sportpulse'].includes(h) ||
+    ['naijawire', 'punchfeed', 'nairabiz', 'africawire', 'techradar', 'sportpulse'].includes(h) ||
     Boolean(post.content?.startsWith('📰 '))
   );
 }
@@ -682,6 +682,7 @@ export default function EmousHomeApp() {
   const [qTimer, setQTimer] = useState(GAME_SECONDS_PER_QUESTION);
   const [gameAnswers, setGameAnswers] = useState<number[]>([]);
   const quizStartMsRef = useRef<number>(0);
+  const questionStartMsRef = useRef<number>(Date.now());
   const [gameResult, setGameResult] = useState<{
     matchId: string;
     inviteCode: string;
@@ -1027,6 +1028,55 @@ export default function EmousHomeApp() {
     }
   }, [activeScreen, loadWebGameStatus]);
 
+  // Persist active quiz state across tab refresh (timer keeps counting by wall-clock!)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = sessionStorage.getItem('emous_active_game_v1');
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved?.activeMatch?.matchId) {
+        const elapsedQSec = Math.floor(
+          (Date.now() - (saved.questionStartedAt || Date.now())) / 1000
+        );
+        const rem = Math.max(0, GAME_SECONDS_PER_QUESTION - elapsedQSec);
+        setActiveScreen('game');
+        setActiveMatch(saved.activeMatch);
+        setQIndex(saved.qIndex || 0);
+        setGameAnswers(Array.isArray(saved.gameAnswers) ? saved.gameAnswers : []);
+        quizStartMsRef.current = saved.quizStartedAt || Date.now();
+        questionStartMsRef.current = saved.questionStartedAt || Date.now();
+        setQTimer(rem);
+      } else if (saved?.pendingInviteMatch?.matchId) {
+        setActiveScreen('game');
+        setPendingInviteMatch(saved.pendingInviteMatch);
+      }
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (activeMatch) {
+      sessionStorage.setItem(
+        'emous_active_game_v1',
+        JSON.stringify({
+          activeMatch,
+          qIndex,
+          gameAnswers,
+          quizStartedAt: quizStartMsRef.current,
+          questionStartedAt: questionStartMsRef.current,
+        })
+      );
+    } else if (pendingInviteMatch) {
+      sessionStorage.setItem(
+        'emous_active_game_v1',
+        JSON.stringify({ pendingInviteMatch })
+      );
+    } else {
+      sessionStorage.removeItem('emous_active_game_v1');
+    }
+  }, [activeMatch, pendingInviteMatch, qIndex, gameAnswers]);
+
   const finishWebQuiz = useCallback(
     async (matchId: string, finalAnswers: number[]) => {
       const elapsed = Math.max(1000, Date.now() - quizStartMsRef.current);
@@ -1058,6 +1108,7 @@ export default function EmousHomeApp() {
       if (!activeMatch) return;
       const nextAnswers = [...gameAnswers, choiceIdx];
       if (qIndex + 1 < activeMatch.questions.length) {
+        questionStartMsRef.current = Date.now();
         setGameAnswers(nextAnswers);
         setQIndex(qIndex + 1);
         setQTimer(GAME_SECONDS_PER_QUESTION);
@@ -1198,6 +1249,7 @@ export default function EmousHomeApp() {
         setQIndex(0);
         setQTimer(res.secondsPerQuestion || GAME_SECONDS_PER_QUESTION);
         quizStartMsRef.current = Date.now();
+        questionStartMsRef.current = Date.now();
       }
     } catch (err: any) {
       showToast(err?.message || 'Cannot start game right now.');
@@ -2890,6 +2942,7 @@ export default function EmousHomeApp() {
                         setQIndex(0);
                         setQTimer(GAME_SECONDS_PER_QUESTION);
                         quizStartMsRef.current = Date.now();
+                        questionStartMsRef.current = Date.now();
                       }}
                       className="bg-emous-pink text-white font-display font-extrabold text-xs py-2.5 rounded-xl flyer-btn uppercase"
                     >

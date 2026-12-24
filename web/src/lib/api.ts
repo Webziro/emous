@@ -389,6 +389,7 @@ export async function fetchPosts(params: {
   phrase?: string;
   lat?: number;
   lng?: number;
+  limit?: number;
 }): Promise<{
   posts: PostDTO[];
   popularTags: readonly string[];
@@ -397,6 +398,7 @@ export async function fetchPosts(params: {
 }> {
   const deviceId = getOrCreateDeviceId();
   const qs = new URLSearchParams({ mode: params.mode });
+  if (params.limit) qs.set('limit', String(params.limit));
   if (params.tag && params.tag !== 'All') {
     qs.set('tag', params.tag);
   }

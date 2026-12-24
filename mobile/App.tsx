@@ -942,7 +942,7 @@ export default function App() {
                     <View style={styles.cardTopRow}>
                       <View style={styles.authorBadge}>
                         <Text style={styles.authorBadgeText}>
-                          {['naijawire', 'africawire', 'techradar', 'sportpulse'].includes(
+                          {['naijawire', 'punchfeed', 'nairabiz', 'africawire', 'techradar', 'sportpulse'].includes(
                             (post.authorHandle || '').toLowerCase()
                           ) || post.content?.startsWith('📰 ')
                             ? `📰 LIVE NEWS • ${post.authorHandle}`

@@ -62,7 +62,7 @@ export default function AdminFounderDashboard() {
         fetchAnalyticsSummary(secret, 14),
         fetchAdminClaims(secret),
         fetchAdminGameWinners(secret),
-        fetchPosts({ mode: 'global' }),
+        fetchPosts({ mode: 'global', limit: 100 }),
       ]);
       setSummary(analyticsData);
       setClaims(loyaltyData.claims || []);

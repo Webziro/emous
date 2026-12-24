@@ -17,6 +17,18 @@ const RSS_SOURCES: RssSource[] = [
     authorHandle: 'NaijaWire',
   },
   {
+    name: 'Punch Nigeria',
+    url: 'https://punchng.com/feed/',
+    defaultTag: '#Politics',
+    authorHandle: 'PunchFeed',
+  },
+  {
+    name: 'Nairametrics',
+    url: 'https://nairametrics.com/feed/',
+    defaultTag: '#Crypto',
+    authorHandle: 'NairaBiz',
+  },
+  {
     name: 'BBC Africa',
     url: 'https://feeds.bbci.co.uk/news/world/africa/rss.xml',
     defaultTag: '#Politics',
@@ -38,7 +50,7 @@ const RSS_SOURCES: RssSource[] = [
 
 let lastNewsSyncAt = 0;
 let isSyncingNews = false;
-const NEWS_SYNC_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
+const NEWS_SYNC_INTERVAL_MS = 15 * 60 * 1000; // 15 minutes
 
 function decodeXmlEntities(str: string): string {
   return str
@@ -88,7 +100,7 @@ export async function maybeSyncLiveNewsToFeed(force = false): Promise<number> {
       RSS_SOURCES.map(async (src) => {
         try {
           const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 6000);
+          const timer = setTimeout(() => controller.abort(), 4500);
           const res = await fetch(src.url, {
             signal: controller.signal,
             headers: { 'User-Agent': 'emous-feed-bot/1.0' },
@@ -112,7 +124,7 @@ export async function maybeSyncLiveNewsToFeed(force = false): Promise<number> {
     if (candidates.length === 0) return 0;
 
     for (const item of candidates) {
-      if (added >= 2) break;
+      if (added >= 5) break;
       const snippet = item.content.slice(0, 60);
       const analyzed = classifyPostTopics(item.content, item.source.defaultTag);
       const bg =
