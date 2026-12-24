@@ -398,15 +398,26 @@ export default function App() {
       loadInbox();
     }, 8000);
     const feedTimer = setInterval(() => {
-      if (!composerVisible && !activeStoryItem) {
+      if (!composerVisible && !activeStoryItem && !activeMatch) {
         loadFeed();
+        if (activeTab === 'trending') loadTrending();
+        if (activeTab === 'game') loadGameStatus();
       }
-    }, 10000);
+    }, 8000);
     return () => {
       clearInterval(timer);
       clearInterval(feedTimer);
     };
-  }, [loadInbox, loadFeed, composerVisible, activeStoryItem]);
+  }, [
+    loadInbox,
+    loadFeed,
+    loadTrending,
+    loadGameStatus,
+    composerVisible,
+    activeStoryItem,
+    activeMatch,
+    activeTab,
+  ]);
 
   // Toggle "Near Me" (requests 5-mile radius GPS via expo-location)
   const handleToggleNearMe = async () => {
@@ -805,29 +816,6 @@ export default function App() {
           <View style={styles.handlePill}>
             <Text style={styles.handlePillText}>@{currentHandle}</Text>
           </View>
-        </View>
-
-        <View style={styles.navTabs}>
-          <TouchableOpacity
-            onPress={() => {
-              setSelectedTag('All');
-              setActiveTab('feed');
-              loadFeed();
-            }}
-            style={[
-              styles.navTabBtn,
-              activeTab === 'feed' && styles.navTabActivePink,
-            ]}
-          >
-            <Text
-              style={[
-                styles.navTabText,
-                activeTab === 'feed' && { color: '#FFFFFF' },
-              ]}
-            >
-              🔄 Refresh
-            </Text>
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -1344,7 +1332,7 @@ export default function App() {
         <ScrollView contentContainerStyle={styles.inboxContainer}>
           <View style={styles.trendingBanner}>
             <Text style={styles.inboxHookKicker}>LIVE TOPIC RADAR</Text>
-            <Text style={styles.inboxHookTitle}>📈 Trending Now</Text>
+            <Text style={styles.inboxHookTitle}>⚡ Trending Now</Text>
             <View style={styles.periodRow}>
               {(['24h', '7d', 'all'] as const).map((p) => (
                 <TouchableOpacity
@@ -2076,7 +2064,7 @@ export default function App() {
             activeTab === 'trending' && styles.bottomNavItemActiveYellow,
           ]}
         >
-          <Text style={styles.bottomNavIcon}>📈</Text>
+          <Text style={styles.bottomNavIcon}>⚡</Text>
           <Text
             style={[
               styles.bottomNavLabel,

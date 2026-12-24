@@ -128,30 +128,45 @@ async function fetchWithTimeout(
   const altUrl = hasAlt ? url.replace(API_BASE_URL, FALLBACK_API_BASE_URL) : '';
 
   if (method === 'GET' && hasAlt) {
-    // For read-only GETs, race Vercel proxy and Render directly — whichever is reachable wins
+    // For read-only GETs, bypass Android OkHttp cache & race Vercel proxy + Render directly
+    const addBust = (u: string) =>
+      `${u}${u.includes('?') ? '&' : '?'}_t=${Date.now()}`;
+    const getOpts: RequestInit = {
+      ...options,
+      headers: {
+        'Cache-Control': 'no-cache, no-store',
+        Pragma: 'no-cache',
+        ...(options.headers || {}),
+      },
+    };
     try {
       return await new Promise<Response>((resolve, reject) => {
         let failures = 0;
+        let lastRes: Response | null = null;
         const tryOne = (target: string) => {
-          singleFetchWithTimeout(target, options, timeoutMs)
+          singleFetchWithTimeout(addBust(target), getOpts, timeoutMs)
             .then((res) => {
-              if (res.ok || res.status < 500) {
+              if (res.ok) {
                 resolve(res);
               } else {
+                lastRes = res;
                 failures += 1;
-                if (failures >= 2) resolve(res);
+                if (failures >= 2) resolve(lastRes);
               }
             })
             .catch((err) => {
               failures += 1;
-              if (failures >= 2) reject(err);
+              if (failures >= 2) {
+                if (lastRes) resolve(lastRes);
+                else reject(err);
+              }
             });
         };
         tryOne(url);
         tryOne(altUrl);
       });
     } catch {
-      // Fall through to throw
+      // Fall through
     }
   }
 
@@ -448,7 +463,7 @@ export async function checkMobileAppUpdate(): Promise<{
   playStoreUrl: string;
 } | null> {
   try {
-    const res = await fetchWithTimeout(`${API_BASE_URL}/health`, {}, 10000);
+    const res = await fetchWithTimeout(`${API_BASE_URL}/health`, {}, 25000);
     if (!res.ok) return null;
     const data = await res.json();
     if (typeof data.latestMobileVersionCode === 'number') {
