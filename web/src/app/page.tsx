@@ -1581,11 +1581,32 @@ export default function EmousHomeApp() {
         loadFeed(true);
         loadTrending();
       }
-    }, 10000);
+    }, 8000);
+
+    const handleVisibilityOrFocus = () => {
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'visible' &&
+        !isComposerOpen &&
+        !activeStoryMsg &&
+        !activeCommentPost
+      ) {
+        loadFeed(true);
+        loadInbox(true);
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleVisibilityOrFocus);
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
 
     return () => {
       clearInterval(inboxInterval);
       clearInterval(feedInterval);
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      }
     };
   }, [loadInbox, loadFeed, loadTrending, isComposerOpen, activeStoryMsg, activeCommentPost]);
 
@@ -2084,18 +2105,18 @@ export default function EmousHomeApp() {
             </div>
           </div>
 
-          {/* Primary Screen Switcher: 5 Tabs (Feed | Trends | Play ₦1k | Inbox | + Card) */}
-          <div className="grid grid-cols-5 sm:flex items-center gap-1 sm:gap-2">
+          {/* Primary Screen Switcher: 5 Tabs (Feed | Trends | Play | Inbox | Card) — stacked cleanly on mobile */}
+          <div className="grid grid-cols-5 sm:flex items-center gap-1 sm:gap-2 w-full sm:w-auto">
             <button
               onClick={() => setActiveScreen('feed')}
-              className={`px-1 sm:px-3.5 py-2 rounded-xl font-display font-extrabold text-[10px] sm:text-xs uppercase flyer-btn flex items-center justify-center gap-1 ${
+              className={`min-w-0 px-0.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl font-display font-extrabold text-[9px] sm:text-xs uppercase flyer-btn flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
                 activeScreen === 'feed'
                   ? 'bg-emous-pink text-white'
                   : 'bg-emous-surface text-white'
               }`}
             >
               <Flame className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />
-              <span>Feed</span>
+              <span className="truncate max-w-full">Feed</span>
             </button>
 
             <button
@@ -2103,40 +2124,40 @@ export default function EmousHomeApp() {
                 setActiveScreen('trending');
                 loadTrending();
               }}
-              className={`px-1 sm:px-3.5 py-2 rounded-xl font-display font-extrabold text-[10px] sm:text-xs uppercase flyer-btn flex items-center justify-center gap-1 ${
+              className={`min-w-0 px-0.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl font-display font-extrabold text-[9px] sm:text-xs uppercase flyer-btn flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
                 activeScreen === 'trending'
                   ? 'bg-emous-yellow text-black'
                   : 'bg-emous-surface text-white'
               }`}
             >
               <TrendingUp className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />
-              <span>Trends</span>
+              <span className="truncate max-w-full">Trends</span>
             </button>
 
             <button
               onClick={() => setActiveScreen('game')}
-              className={`px-1 sm:px-3.5 py-2 rounded-xl font-display font-extrabold text-[10px] sm:text-xs uppercase flyer-btn flex items-center justify-center gap-1 ${
+              className={`min-w-0 px-0.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl font-display font-extrabold text-[9px] sm:text-xs uppercase flyer-btn flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 ${
                 activeScreen === 'game'
                   ? 'bg-emous-lime text-black'
                   : 'bg-emous-surface text-white'
               }`}
             >
               <Gamepad2 className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />
-              <span>Play</span>
+              <span className="truncate max-w-full">Play</span>
             </button>
 
             <button
               onClick={() => setActiveScreen('inbox')}
-              className={`px-1 sm:px-3.5 py-2 rounded-xl font-display font-extrabold text-[10px] sm:text-xs uppercase flyer-btn flex items-center justify-center gap-1 relative ${
+              className={`min-w-0 px-0.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl font-display font-extrabold text-[9px] sm:text-xs uppercase flyer-btn flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 relative ${
                 activeScreen === 'inbox'
                   ? 'bg-emous-lime text-black'
                   : 'bg-emous-surface text-white'
               }`}
             >
               <MessageSquareHeart className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />
-              <span>Inbox</span>
+              <span className="truncate max-w-full">Inbox</span>
               {inboxMessages.length > 0 && (
-                <span className="bg-emous-pink text-white border border-black text-[9px] font-extrabold px-1 rounded-full shrink-0">
+                <span className="absolute -top-1 -right-0.5 sm:static bg-emous-pink text-white border border-black text-[8px] sm:text-[9px] font-extrabold px-1 rounded-full shrink-0">
                   {inboxMessages.length}
                 </span>
               )}
@@ -2144,10 +2165,10 @@ export default function EmousHomeApp() {
 
             <button
               onClick={() => setIsComposerOpen(true)}
-              className="bg-emous-yellow text-black font-display font-extrabold text-[10px] sm:text-xs px-1 sm:px-3.5 py-2 rounded-xl flyer-btn uppercase flex items-center justify-center gap-1"
+              className="min-w-0 bg-emous-yellow text-black font-display font-extrabold text-[9px] sm:text-xs px-0.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl flyer-btn uppercase flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1"
             >
               <Plus className="w-3.5 h-3.5 stroke-[3] shrink-0" />
-              <span>Card</span>
+              <span className="truncate max-w-full">Card</span>
             </button>
           </div>
         </div>

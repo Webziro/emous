@@ -392,8 +392,16 @@ export default function App() {
     const timer = setInterval(() => {
       loadInbox();
     }, 8000);
-    return () => clearInterval(timer);
-  }, [loadInbox]);
+    const feedTimer = setInterval(() => {
+      if (!composerVisible && !activeStoryItem) {
+        loadFeed();
+      }
+    }, 10000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(feedTimer);
+    };
+  }, [loadInbox, loadFeed, composerVisible, activeStoryItem]);
 
   // Toggle "Near Me" (requests 5-mile radius GPS via expo-location)
   const handleToggleNearMe = async () => {
