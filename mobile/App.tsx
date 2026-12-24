@@ -392,33 +392,6 @@ export default function App() {
     }
   }, [currentHandle]);
 
-  useEffect(() => {
-    loadInbox();
-    const timer = setInterval(() => {
-      loadInbox();
-    }, 8000);
-    const feedTimer = setInterval(() => {
-      if (!composerVisible && !activeStoryItem && !activeMatch) {
-        loadFeed();
-        if (activeTab === 'trending') loadTrending();
-        if (activeTab === 'game') loadGameStatus();
-      }
-    }, 8000);
-    return () => {
-      clearInterval(timer);
-      clearInterval(feedTimer);
-    };
-  }, [
-    loadInbox,
-    loadFeed,
-    loadTrending,
-    loadGameStatus,
-    composerVisible,
-    activeStoryItem,
-    activeMatch,
-    activeTab,
-  ]);
-
   // Toggle "Near Me" (requests 5-mile radius GPS via expo-location)
   const handleToggleNearMe = async () => {
     setFeedMode('near');
@@ -656,6 +629,33 @@ export default function App() {
       loadGameStatus();
     }
   }, [activeTab, loadGameStatus]);
+
+  useEffect(() => {
+    loadInbox();
+    const timer = setInterval(() => {
+      loadInbox();
+    }, 8000);
+    const feedTimer = setInterval(() => {
+      if (!composerVisible && !activeStoryItem && !activeMatch) {
+        loadFeed();
+        if (activeTab === 'trending') loadTrending();
+        if (activeTab === 'game') loadGameStatus();
+      }
+    }, 8000);
+    return () => {
+      clearInterval(timer);
+      clearInterval(feedTimer);
+    };
+  }, [
+    loadInbox,
+    loadFeed,
+    loadTrending,
+    loadGameStatus,
+    composerVisible,
+    activeStoryItem,
+    activeMatch,
+    activeTab,
+  ]);
 
   const finishQuiz = useCallback(
     async (matchId: string, finalAnswers: number[]) => {
