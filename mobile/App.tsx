@@ -284,12 +284,41 @@ export default function App() {
     }
 
     try {
-      const list = await fetchMobilePosts({
+      let list = await fetchMobilePosts({
         mode: feedMode,
         tag: selectedTag,
         lat: coords.lat,
         lng: coords.lng,
       });
+
+      // Auto-sync any locally saved mobile drafts (local-*) to the cloud so Web sees them too
+      try {
+        const rawCache = await AsyncStorage.getItem(POSTS_CACHE_KEY);
+        const cachedArr: PostDTO[] = rawCache ? JSON.parse(rawCache) : [];
+        const unsynced = cachedArr.filter((p) => String(p._id).startsWith('local-'));
+        if (unsynced.length > 0) {
+          const existingContents = new Set(
+            list.map((p) => p.content.trim().toLowerCase())
+          );
+          for (const lp of unsynced) {
+            if (!existingContents.has(lp.content.trim().toLowerCase())) {
+              try {
+                const synced = await createMobilePost({
+                  content: lp.content,
+                  tag: lp.tag,
+                  background: lp.background,
+                  authorHandle: lp.authorHandle,
+                  lat: lp.location?.coordinates?.[1],
+                  lng: lp.location?.coordinates?.[0],
+                });
+                list = [synced, ...list];
+              } catch {
+                // Retry on next sync
+              }
+            }
+          }
+        }
+      } catch {}
       const rawRx = await AsyncStorage.getItem(REACTIONS_CACHE_KEY);
       const rxCache = rawRx ? JSON.parse(rawRx) : {};
       const merged = list

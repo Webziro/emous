@@ -85,6 +85,9 @@ function resolveMobileApiBase(): string {
 }
 
 export const API_BASE_URL = resolveMobileApiBase();
+const FALLBACK_API_BASE_URL = API_BASE_URL.includes('vercel.app')
+  ? 'https://emous.onrender.com/api/v1'
+  : 'https://emous.vercel.app/api/v1';
 
 export const WEB_BASE_URL =
   process.env.EXPO_PUBLIC_WEB_URL || 'https://emous.vercel.app';
@@ -92,7 +95,7 @@ export const WEB_BASE_URL =
 let memoryDeviceId = '';
 let memoryHandle = '';
 
-async function fetchWithTimeout(
+async function singleFetchWithTimeout(
   url: string,
   options: RequestInit = {},
   timeoutMs = 25000
@@ -112,6 +115,57 @@ async function fetchWithTimeout(
     ]);
   } finally {
     if (timer) clearTimeout(timer);
+  }
+}
+
+async function fetchWithTimeout(
+  url: string,
+  options: RequestInit = {},
+  timeoutMs = 25000
+): Promise<Response> {
+  const method = (options.method || 'GET').toUpperCase();
+  const hasAlt = url.startsWith(API_BASE_URL);
+  const altUrl = hasAlt ? url.replace(API_BASE_URL, FALLBACK_API_BASE_URL) : '';
+
+  if (method === 'GET' && hasAlt) {
+    // For read-only GETs, race Vercel proxy and Render directly — whichever is reachable wins
+    try {
+      return await new Promise<Response>((resolve, reject) => {
+        let failures = 0;
+        const tryOne = (target: string) => {
+          singleFetchWithTimeout(target, options, timeoutMs)
+            .then((res) => {
+              if (res.ok || res.status < 500) {
+                resolve(res);
+              } else {
+                failures += 1;
+                if (failures >= 2) resolve(res);
+              }
+            })
+            .catch((err) => {
+              failures += 1;
+              if (failures >= 2) reject(err);
+            });
+        };
+        tryOne(url);
+        tryOne(altUrl);
+      });
+    } catch {
+      // Fall through to throw
+    }
+  }
+
+  try {
+    const res = await singleFetchWithTimeout(url, options, Math.min(timeoutMs, 15000));
+    if (res.status >= 500 && hasAlt) {
+      return await singleFetchWithTimeout(altUrl, options, 35000);
+    }
+    return res;
+  } catch (err) {
+    if (hasAlt) {
+      return await singleFetchWithTimeout(altUrl, options, 35000);
+    }
+    throw err;
   }
 }
 

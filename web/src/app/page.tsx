@@ -652,6 +652,11 @@ export default function EmousHomeApp() {
   const [isTesterUnlocked, setIsTesterUnlocked] = useState(false);
   const [showHiddenTesterInput, setShowHiddenTesterInput] = useState(false);
   const [testerTapCount, setTesterTapCount] = useState(0);
+  const [gameMusicEnabled, setGameMusicEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const saved = localStorage.getItem('emous_game_music_v1');
+    return saved === null ? true : saved === 'true';
+  });
   const [activeMatch, setActiveMatch] = useState<{
     matchId: string;
     inviteCode: string;
@@ -1058,6 +1063,54 @@ export default function EmousHomeApp() {
     const t = setTimeout(() => setQTimer((prev) => prev - 1), 1000);
     return () => clearTimeout(t);
   }, [activeMatch, qTimer, handleSelectWebAnswer]);
+
+  // Upbeat Synth Game Theme Song while playing (toggleable ON/OFF)
+  useEffect(() => {
+    if (!activeMatch || !gameMusicEnabled || typeof window === 'undefined') return;
+    const ctx = getUnlockedAudioContext();
+    if (!ctx) return;
+
+    const bassNotes = [110, 110, 130.81, 146.83, 164.81, 146.83, 130.81, 98];
+    const arpNotes = [440, 523.25, 659.25, 783.99, 659.25, 523.25, 587.33, 659.25];
+    let step = 0;
+
+    const playBeat = () => {
+      try {
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const now = ctx.currentTime;
+        const bassFreq = bassNotes[step % bassNotes.length];
+        const arpFreq = arpNotes[step % arpNotes.length];
+
+        const bassOsc = ctx.createOscillator();
+        const bassGain = ctx.createGain();
+        bassOsc.type = 'triangle';
+        bassOsc.frequency.setValueAtTime(bassFreq, now);
+        bassGain.gain.setValueAtTime(0.06, now);
+        bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        bassOsc.connect(bassGain);
+        bassGain.connect(ctx.destination);
+        bassOsc.start(now);
+        bassOsc.stop(now + 0.19);
+
+        const arpOsc = ctx.createOscillator();
+        const arpGain = ctx.createGain();
+        arpOsc.type = 'sine';
+        arpOsc.frequency.setValueAtTime(arpFreq, now);
+        arpGain.gain.setValueAtTime(0.045, now);
+        arpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        arpOsc.connect(arpGain);
+        arpGain.connect(ctx.destination);
+        arpOsc.start(now);
+        arpOsc.stop(now + 0.15);
+
+        step += 1;
+      } catch {}
+    };
+
+    playBeat();
+    const interval = setInterval(playBeat, 230); // ~130 BPM 8th notes
+    return () => clearInterval(interval);
+  }, [activeMatch, gameMusicEnabled]);
 
   const handleStartWebGame = async (
     mode: GameMode,
@@ -2659,6 +2712,21 @@ export default function EmousHomeApp() {
                   >
                     ⏱ {qTimer}s
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGameMusicEnabled((prev) => {
+                        const next = !prev;
+                        if (typeof window !== 'undefined') {
+                          localStorage.setItem('emous_game_music_v1', String(next));
+                        }
+                        return next;
+                      });
+                    }}
+                    className="bg-black text-emous-lime font-display font-extrabold text-[11px] px-2.5 py-1 rounded-full border border-white/20 uppercase"
+                  >
+                    {gameMusicEnabled ? '🎵 Music ON' : '🔇 Music OFF'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => setConfirmQuitGame(true)}
