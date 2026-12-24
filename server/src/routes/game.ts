@@ -69,21 +69,34 @@ function generateWinningCode(): string {
   return code;
 }
 
+const GAME_MAX_IP_PLAYS_PER_DAY = 12; // Allows multiple phones on same Wi-Fi/carrier CGNAT while blocking bot farms
+
 async function countPlaysToday(
   dateKey: string,
   ipHash: string,
   deviceId: string
 ): Promise<number> {
   if (isUsingMongo()) {
-    return GameAttemptModel.countDocuments({
-      dateKey,
-      $or: [{ ipHash }, { deviceId }],
-    });
+    const [deviceCount, ipCount] = await Promise.all([
+      GameAttemptModel.countDocuments({ dateKey, deviceId }),
+      GameAttemptModel.countDocuments({ dateKey, ipHash }),
+    ]);
+    if (ipCount >= GAME_MAX_IP_PLAYS_PER_DAY) {
+      return GAME_MAX_PLAYS_PER_DAY;
+    }
+    return deviceCount;
   }
   reloadLocalStoreFromDiskIfNeeded();
-  return localStore.gameAttempts.filter(
-    (a) => a.dateKey === dateKey && (a.ipHash === ipHash || a.deviceId === deviceId)
+  const deviceCount = localStore.gameAttempts.filter(
+    (a) => a.dateKey === dateKey && a.deviceId === deviceId
   ).length;
+  const ipCount = localStore.gameAttempts.filter(
+    (a) => a.dateKey === dateKey && a.ipHash === ipHash
+  ).length;
+  if (ipCount >= GAME_MAX_IP_PLAYS_PER_DAY) {
+    return GAME_MAX_PLAYS_PER_DAY;
+  }
+  return deviceCount;
 }
 
 const TESTER_PASSCODE_SHA256 =

@@ -34,11 +34,13 @@ import {
   GAME_ADMIN_WHATSAPP,
   GAME_MAX_PLAYS_PER_DAY,
   GAME_SECONDS_PER_QUESTION,
+  GAME_THEME_SONGS,
   GAME_TOPICS,
   GameLeaderboardEntryDTO,
   GameLobbyMatchDTO,
   GameMode,
   GameQuestionPublicDTO,
+  GameThemeSongId,
   GameTopic,
   InboxMessageDTO,
   POPULAR_TAGS,
@@ -162,6 +164,9 @@ export default function App() {
 
   // ₦1,000 Trivia Game State
   const [gameTopic, setGameTopic] = useState<GameTopic>('Mixed Hardcore');
+  const [gameThemeSong, setGameThemeSong] = useState<GameThemeSongId>('afro_bounce');
+  const [gameMusicEnabled, setGameMusicEnabled] = useState(true);
+  const [gamePickerMode, setGamePickerMode] = useState<'topic' | 'song' | null>(null);
   const [playsRemaining, setPlaysRemaining] = useState<number>(GAME_MAX_PLAYS_PER_DAY);
   const [leaderboard, setLeaderboard] = useState<GameLeaderboardEntryDTO[]>([]);
   const [openLobby, setOpenLobby] = useState<GameLobbyMatchDTO[]>([]);
@@ -1751,33 +1756,143 @@ export default function App() {
                 </View>
               )}
 
-              {/* TOPIC SELECTOR */}
-              <Text style={styles.sectionHeaderTitle}>🎯 CHOOSE TOPIC</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                style={{ marginBottom: 14 }}
-              >
-                {GAME_TOPICS.map((t) => (
-                  <TouchableOpacity
-                    key={t}
-                    onPress={() => setGameTopic(t)}
-                    style={[
-                      styles.tagFilterPill,
-                      gameTopic === t && { backgroundColor: COLORS.accentLime },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.tagFilterText,
-                        gameTopic === t && { color: '#0D0D11' },
-                      ]}
-                    >
-                      {t}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+              {/* COMPACT 2-COLUMN DROPDOWNS: CATEGORY & THEME SONG */}
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+                <TouchableOpacity
+                  onPress={() => setGamePickerMode('topic')}
+                  style={{
+                    flex: 1,
+                    backgroundColor: COLORS.bgSurface,
+                    borderRadius: 16,
+                    padding: 12,
+                    borderWidth: 2,
+                    borderColor: '#000',
+                  }}
+                >
+                  <Text style={{ color: COLORS.accentLime, fontWeight: '900', fontSize: 10, marginBottom: 4 }}>
+                    🎯 CATEGORY
+                  </Text>
+                  <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 12 }} numberOfLines={1}>
+                    {gameTopic} ▾
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => setGamePickerMode('song')}
+                  style={{
+                    flex: 1,
+                    backgroundColor: COLORS.bgSurface,
+                    borderRadius: 16,
+                    padding: 12,
+                    borderWidth: 2,
+                    borderColor: '#000',
+                  }}
+                >
+                  <Text style={{ color: COLORS.accentYellow, fontWeight: '900', fontSize: 10, marginBottom: 4 }}>
+                    🎵 THEME SONG
+                  </Text>
+                  <Text style={{ color: '#FFF', fontWeight: '900', fontSize: 12 }} numberOfLines={1}>
+                    {gameMusicEnabled
+                      ? (GAME_THEME_SONGS.find((s) => s.id === gameThemeSong)?.label || '🔥 Afro-Bounce')
+                      : '🔇 Muted'}{' '}
+                    ▾
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <Modal visible={Boolean(gamePickerMode)} transparent animationType="fade">
+                <View style={styles.modalBackdrop}>
+                  <View style={styles.modalSheet}>
+                    <View style={styles.modalTopRow}>
+                      <Text style={styles.modalHeaderTitle}>
+                        {gamePickerMode === 'topic' ? '🎯 SELECT CATEGORY' : '🎵 SELECT THEME SONG'}
+                      </Text>
+                      <TouchableOpacity onPress={() => setGamePickerMode(null)}>
+                        <Text style={styles.closeBtnText}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <ScrollView style={{ maxHeight: 340 }}>
+                      {gamePickerMode === 'topic' ? (
+                        GAME_TOPICS.map((t) => (
+                          <TouchableOpacity
+                            key={t}
+                            onPress={() => {
+                              setGameTopic(t);
+                              setGamePickerMode(null);
+                            }}
+                            style={{
+                              paddingVertical: 12,
+                              paddingHorizontal: 14,
+                              borderRadius: 12,
+                              marginBottom: 8,
+                              backgroundColor: gameTopic === t ? COLORS.accentLime : '#0D0D11',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontWeight: '900',
+                                fontSize: 13,
+                                color: gameTopic === t ? '#0D0D11' : '#FFF',
+                              }}
+                            >
+                              {t}
+                            </Text>
+                          </TouchableOpacity>
+                        ))
+                      ) : (
+                        <>
+                          {GAME_THEME_SONGS.map((s) => (
+                            <TouchableOpacity
+                              key={s.id}
+                              onPress={() => {
+                                setGameThemeSong(s.id);
+                                setGameMusicEnabled(true);
+                                setGamePickerMode(null);
+                              }}
+                              style={{
+                                paddingVertical: 12,
+                                paddingHorizontal: 14,
+                                borderRadius: 12,
+                                marginBottom: 8,
+                                backgroundColor:
+                                  gameMusicEnabled && gameThemeSong === s.id
+                                    ? COLORS.accentPink
+                                    : '#0D0D11',
+                              }}
+                            >
+                              <Text style={{ fontWeight: '900', fontSize: 13, color: '#FFF' }}>
+                                {s.label}
+                              </Text>
+                            </TouchableOpacity>
+                          ))}
+                          <TouchableOpacity
+                            onPress={() => {
+                              setGameMusicEnabled(false);
+                              setGamePickerMode(null);
+                            }}
+                            style={{
+                              paddingVertical: 12,
+                              paddingHorizontal: 14,
+                              borderRadius: 12,
+                              backgroundColor: !gameMusicEnabled ? COLORS.accentYellow : '#0D0D11',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontWeight: '900',
+                                fontSize: 13,
+                                color: !gameMusicEnabled ? '#0D0D11' : '#FFF',
+                              }}
+                            >
+                              🔇 Muted (No Music)
+                            </Text>
+                          </TouchableOpacity>
+                        </>
+                      )}
+                    </ScrollView>
+                  </View>
+                </View>
+              </Modal>
 
               {/* MODE 1: VS SYSTEM */}
               <View style={styles.gameModeCard}>

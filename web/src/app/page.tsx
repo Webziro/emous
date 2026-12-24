@@ -3047,72 +3047,57 @@ export default function EmousHomeApp() {
                 </div>
               )}
 
-              {/* Theme Song Selector */}
-              <div className="bg-emous-surface rounded-2xl p-3.5 border-2 border-black space-y-2">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="font-display font-extrabold text-xs text-emous-yellow uppercase">
-                    🎵 Game Theme Song
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setGameMusicEnabled((prev) => {
-                        const next = !prev;
-                        if (typeof window !== 'undefined') {
-                          localStorage.setItem('emous_game_music_v1', String(next));
-                        }
-                        return next;
-                      });
-                    }}
-                    className={`px-3 py-1 rounded-full text-[11px] font-display font-extrabold border border-black ${
-                      gameMusicEnabled
-                        ? 'bg-emous-lime text-black'
-                        : 'bg-black text-neutral-400'
-                    }`}
+              {/* Compact 2-Column Dropdowns: Game Category & Theme Song */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="bg-emous-surface rounded-2xl p-3 border-2 border-black space-y-1.5">
+                  <label className="block font-display font-extrabold text-[11px] text-emous-lime uppercase">
+                    🎯 Game Category
+                  </label>
+                  <select
+                    value={gameTopic}
+                    onChange={(e) => setGameTopic(e.target.value as GameTopic)}
+                    className="w-full bg-black text-white font-display font-extrabold text-xs px-3 py-2.5 rounded-xl border border-white/20 outline-none focus:border-emous-lime"
                   >
-                    {gameMusicEnabled ? '🔊 Sound ON' : '🔇 Muted'}
-                  </button>
+                    {GAME_TOPICS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {GAME_THEME_SONGS.map((song) => (
-                    <button
-                      key={song.id}
-                      type="button"
-                      onClick={() => {
-                        setGameThemeSong(song.id);
+
+                <div className="bg-emous-surface rounded-2xl p-3 border-2 border-black space-y-1.5">
+                  <label className="block font-display font-extrabold text-[11px] text-emous-yellow uppercase">
+                    🎵 Theme Song
+                  </label>
+                  <select
+                    value={gameMusicEnabled ? gameThemeSong : 'muted'}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === 'muted') {
+                        setGameMusicEnabled(false);
+                        if (typeof window !== 'undefined') {
+                          localStorage.setItem('emous_game_music_v1', 'false');
+                        }
+                      } else {
+                        setGameThemeSong(val as GameThemeSongId);
                         setGameMusicEnabled(true);
                         if (typeof window !== 'undefined') {
-                          localStorage.setItem('emous_game_theme_v1', song.id);
+                          localStorage.setItem('emous_game_theme_v1', val);
                           localStorage.setItem('emous_game_music_v1', 'true');
                         }
-                      }}
-                      className={`px-3 py-1 rounded-full font-display font-extrabold text-[11px] border-2 border-black transition-all ${
-                        gameThemeSong === song.id && gameMusicEnabled
-                          ? 'bg-emous-pink text-white'
-                          : 'bg-black/80 text-neutral-300 hover:text-white'
-                      }`}
-                    >
-                      {song.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Topic Selector */}
-              <div className="flex flex-wrap gap-2">
-                {GAME_TOPICS.map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setGameTopic(t)}
-                    className={`px-3 py-1.5 rounded-full font-display font-extrabold text-xs border-2 border-black transition-all ${
-                      gameTopic === t
-                        ? 'bg-emous-lime text-black'
-                        : 'bg-emous-surface text-white hover:border-emous-yellow'
-                    }`}
+                      }
+                    }}
+                    className="w-full bg-black text-white font-display font-extrabold text-xs px-3 py-2.5 rounded-xl border border-white/20 outline-none focus:border-emous-yellow"
                   >
-                    {t}
-                  </button>
-                ))}
+                    {GAME_THEME_SONGS.map((song) => (
+                      <option key={song.id} value={song.id}>
+                        {song.label}
+                      </option>
+                    ))}
+                    <option value="muted">🔇 Muted (No Music)</option>
+                  </select>
+                </div>
               </div>
 
               {/* 2 Game Modes */}
